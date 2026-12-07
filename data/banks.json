@@ -7,6 +7,7 @@
       "short": "ГБ",
       "color": "#E31E24",
       "productName": "Амины орон сууц худалдан авах зээл",
+      "productType": "amin",
       "annualRateText": "16.8–21.6%",
       "downPaymentText": "40%-иас багагүй",
       "loanTermText": "240 сар хүртэл",
@@ -21,6 +22,7 @@
       "short": "ХБ",
       "color": "#00A651",
       "productName": "Хөнгөлөлттэй хөтөлбөрийн орон сууцны зээл",
+      "productType": "subsidized",
       "annualRateText": "6%",
       "downPaymentText": "Тодорхойгүй",
       "loanTermText": "240 сар хүртэл",
@@ -37,6 +39,10 @@
       "color": "#FFB81C",
       "dark": true,
       "productName": "Орон сууцны ипотекийн зээл",
+      "productType": "subsidized",
+      "productTypeSource": "https://www.statebank.mn/personal/product/10054",
+      "productTypeCheckedAt": "2026-12-07",
+      "productTypeEvidence": "Албан хуудас: Монголбанкны \"Орон сууцны ипотекийн санхүүжилтийн журам\" болон \"Барилгын салбарыг дэмжих, улмаар орон сууцны үнийг тогтворжуулах\" дэд хөтөлбөрийн хүрээнд олгодог.",
       "annualRateText": "6%",
       "downPaymentText": "Тодорхойгүй",
       "loanTermText": "Тодорхойгүй",
@@ -52,6 +58,7 @@
       "short": "ХХБ",
       "color": "#003F87",
       "productName": "Орон сууц худалдан авах зээл",
+      "productType": "standard",
       "annualRateText": "18.60–20.40% (бодит өртөг 19.07–20.87%)",
       "downPaymentText": "20%-иас багагүй (нэмэлт барьцаагүй тохиолдолд 40%+)",
       "loanTermText": "240 сар хүртэл (20 жил)",
@@ -66,6 +73,7 @@
       "short": "ББ",
       "color": "#0A1628",
       "productName": "Орон сууцны ипотекийн 6% зээл",
+      "productType": "subsidized",
       "annualRateText": "6%",
       "downPaymentText": "Тодорхойгүй",
       "loanTermText": "Тодорхойгүй",
@@ -81,6 +89,8 @@
       "short": "АБ",
       "color": "#FF6B35",
       "productName": "Ипотекийн зээл 6%",
+      "productType": null,
+      "productTypeNote": "Албан ёсны бүтээгдэхүүний хуудас 2026-12-07-нд нээгдээгүй (алдаа буцаасан) тул төрлийг баталгаажуулаагүй.",
       "annualRateText": "6%",
       "downPaymentText": "Тодорхойгүй",
       "loanTermText": "Тодорхойгүй",
@@ -96,6 +106,7 @@
       "short": "ХнБ",
       "color": "#0066B3",
       "productName": "Орон сууц худалдан авах зээл (5 жил тутам хувьсах хүүтэй)",
+      "productType": "standard",
       "annualRateText": "Тодорхойгүй",
       "downPaymentText": "Тодорхойгүй",
       "loanTermText": "Тодорхойгүй",
@@ -110,6 +121,7 @@
       "short": "КБ",
       "color": "#7B2CBF",
       "productName": "Орон сууцны зээл",
+      "productType": "standard",
       "annualRateText": "Тодорхойгүй",
       "downPaymentText": "Тодорхойгүй",
       "loanTermText": "Тодорхойгүй",
@@ -119,5 +131,10 @@
       "sourceUrl": "https://www.capitronbank.mn/c/%D0%BE%D1%80%D0%BE%D0%BD-%D1%81%D1%83%D1%83%D1%86%D0%BD%D1%8B-%D0%B7%D1%8D%D1%8D%D0%BB",
       "checkedAt": "2026-08-13"
     }
-  ]
+  ],
+  "productTypes": {
+    "standard": "Орон сууцны энгийн зээл",
+    "amin": "Амины орон сууцны зээл",
+    "subsidized": "Хөнгөлөлттэй ипотек (6%)"
+  }
 }

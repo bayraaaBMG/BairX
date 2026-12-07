@@ -130,7 +130,10 @@
     });
   });
 
-  function getFilteredListings() {
+  // opts.ignoreCategory: every filter except the category tab — the base the category pill
+  // counts are computed from, so "Бүгд N" always equals the "N зар олдлоо" shown under "Бүгд".
+  function getFilteredListings(opts) {
+    const ignoreCategory = !!(opts && opts.ignoreCategory);
     let results = listings.filter(l => !l._inactive);
     const district = document.getElementById('fDistrict')?.value || 'all';
     const khoroo = parseInt(document.getElementById('fKhoroo')?.value) || 0;
@@ -226,7 +229,7 @@
     );
 
     // Category filter still applies
-    if (currentCat !== 'all') results = results.filter(l => l.cat === currentCat);
+    if (currentCat !== 'all' && !ignoreCategory) results = results.filter(l => l.cat === currentCat);
 
     // Apply sort
     if (currentSort === 'price-asc') results.sort((a, b) => a.price - b.price);
@@ -254,8 +257,10 @@
     applyListingFilter();
   }
 
-  function updateFilterCount() {
-    const count = getFilteredListings().length;
+  // shownCount: when called right after renderListings(items), the number of cards actually
+  // on screen — the label can then never disagree with the grid.
+  function updateFilterCount(shownCount) {
+    const count = typeof shownCount === 'number' ? shownCount : getFilteredListings().length;
     const total = listings.filter(l => !l._inactive).length;
     setResultCountLabel('filterCountLabel', count, 'зар');
     const totalEl = document.getElementById('filterTotalCount');
@@ -274,15 +279,20 @@
       const n = countActiveFilters();
       mfCount.textContent = n > 0 ? ` (${n})` : '';
     }
+    updateCatPillCounts();
   }
 
+  // Category pill counts = the same active listings the grid uses, with every current filter
+  // applied except the category itself (previously: ALL listings incl. inactive ones, and only
+  // refreshed on some code paths — so "Бүгд 18" could sit above "20 зар олдлоо").
   function updateCatPillCounts() {
+    const base = getFilteredListings({ ignoreCategory: true });
     ['all', 'apartment', 'house', 'land', 'office', 'rent'].forEach(function(cat) {
       const el = document.getElementById('cnt-' + cat);
-      if (el) el.textContent = cat === 'all' ? listings.length : listings.filter(function(l) { return l.cat === cat; }).length;
+      if (el) el.textContent = cat === 'all' ? base.length : base.filter(function(l) { return l.cat === cat; }).length;
     });
     const tlc = document.getElementById('totalListingCount');
-    if (tlc) tlc.textContent = listings.length;
+    if (tlc) tlc.textContent = listings.filter(function(l) { return !l._inactive; }).length;
   }
 
   function applyFilters() {

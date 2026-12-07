@@ -92,6 +92,50 @@ async function emulatorDocs(collection) {
   const r = await fetch(`http://127.0.0.1:8080/v1/projects/bairx-fd502/databases/(default)/documents/${collection}?pageSize=300`, { headers: { Authorization: 'Bearer owner' } });
   return ((await r.json()).documents || []).map((d) => ({ id: d.name.split('/').pop(), f: d.fields || {} }));
 }
+// Firestore REST value <-> plain JS (emulator only).
+function fromFs(v) {
+  if (!v) return null;
+  if ('stringValue' in v) return v.stringValue;
+  if ('integerValue' in v) return Number(v.integerValue);
+  if ('doubleValue' in v) return v.doubleValue;
+  if ('booleanValue' in v) return v.booleanValue;
+  if ('nullValue' in v) return null;
+  if ('timestampValue' in v) return v.timestampValue;
+  if ('arrayValue' in v) return (v.arrayValue.values || []).map(fromFs);
+  if ('mapValue' in v) return Object.fromEntries(Object.entries(v.mapValue.fields || {}).map(([k, x]) => [k, fromFs(x)]));
+  return null;
+}
+function toFs(v) {
+  if (v === null || v === undefined) return { nullValue: null };
+  if (typeof v === 'boolean') return { booleanValue: v };
+  if (typeof v === 'number') return Number.isInteger(v) ? { integerValue: String(v) } : { doubleValue: v };
+  if (Array.isArray(v)) return { arrayValue: { values: v.map(toFs) } };
+  if (typeof v === 'object') return { mapValue: { fields: Object.fromEntries(Object.entries(v).map(([k, x]) => [k, toFs(x)])) } };
+  return { stringValue: String(v) };
+}
+// Makes a test independent of test 1: when no complexStats exist yet, compute them from the
+// seeded listings/sales with the SAME builder the Cloud Function uses (js/pricing.js
+// buildAllStats) and write them straight into the emulator (admin bearer, never production).
+async function ensureStats() {
+  if ((await emulatorDocs('complexStats')).some((d) => d.id === 'zaisan-tolt')) return;
+  const P = require(path.join(ROOT, 'js', 'pricing.js'));
+  const plain = (docs) => docs.map((d) => Object.assign({ id: d.id }, Object.fromEntries(Object.entries(d.f).map(([k, v]) => [k, fromFs(v)]))));
+  const listingsRaw = plain(await emulatorDocs('listings')).filter((l) => l.status === 'active');
+  const built = P.buildAllStats(
+    Object.fromEntries(plain(await emulatorDocs('complexes')).map((c) => [c.id, c])),
+    listingsRaw.map((l) => P.normalizeListing(l.id, l)),
+    plain(await emulatorDocs('sales')),
+    Date.now(), P.ubDate(Date.now()));
+  const put = async (p, data) => {
+    const r = await fetch(`http://127.0.0.1:8080/v1/projects/bairx-fd502/databases/(default)/documents/${p}`, {
+      method: 'PATCH', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer owner' },
+      body: JSON.stringify({ fields: Object.fromEntries(Object.entries(data).map(([k, v]) => [k, toFs(v)])) }) });
+    if (!r.ok) throw new Error(p + ' ' + r.status);
+  };
+  for (const id of built.ids) await put('complexStats/' + id, Object.assign({}, built.stats[id], { source: 'test' }));
+  await put('siteStats/hotlist', Object.assign({}, built.hotlist, { source: 'test' }));
+  await put('siteStats/summary', Object.assign({}, built.summary, { source: 'test' }));
+}
 async function recompute(page) {
   await login(page, OWNER);
   await page.goto('/crm?tab=sales');
@@ -124,7 +168,9 @@ test('1. Cloud Function (emulator) recomputes complexStats from the CRM button',
 test('2. Home: no bare "0", banks from banks.json, no placeholder phone', async ({ page }, info) => {
   await page.goto('/');
   await expect(page.locator('#banksRow .bank-pill:not(.skeleton-pill)')).toHaveCount(BANKS.length);
-  await expect(page.locator('[data-bank-count]')).toHaveText(String(BANKS.length));
+  // Every place that prints the bank count (features card, resources card) shows the data's count.
+  const countEls = page.locator('[data-bank-count]');
+  await expect(countEls).toHaveText(Array((await countEls.count()) || 1).fill(String(BANKS.length)));
   await expect(page.locator('#banksRow .bp-checked').first()).toContainText('Шалгасан:');
   const zeros = await page.$$eval('.home-cat-tile-count, #heroMiniStats strong', (els) => els.filter((e) => e.offsetParent && e.textContent.trim() === '0').length);
   expect(zeros).toBe(0);
@@ -218,7 +264,10 @@ test('8. Budget landing pages /b/*: real listings only, SEO meta', async ({ page
 });
 
 test('9. Listings: "Зах зээлээс хямд" = hot-list rule; listing detail contact buttons', async ({ page }) => {
+  await ensureStats(); // own data — no dependency on test 1
   await page.goto('/#listings');
+  // beforeEach already loaded the page (a hash change does not reload) — re-read the stats.
+  await page.evaluate(() => loadPriceData(true));
   await page.waitForFunction(() => typeof priceData !== 'undefined' && priceData.stats.size > 0);
   await page.evaluate(() => { activeFilterToggles = ['below']; applyListingFilter(); });
   await expect(page.locator('#listingsGrid .listing-card')).toHaveCount(1);
@@ -641,4 +690,167 @@ test('35. A regular user cannot open staff tools', async ({ page }) => {
   await expect(page.locator('#studioRoot')).not.toContainText('Үүсгэх');
   await page.goto('/crm?tab=stats');
   await expect(page.locator('#crmRoot')).not.toContainText('Урьдчилан тооцоолох');
+});
+
+// ---------- Regression: loan calculator early-payoff savings must not leak between banks ----------
+test('36. Loan calc: Голомт → ХААН (хүү тодорхойгүй) → Бэлэн мөнгө → Голомт: no stale savings; cash screen hides the loan', async ({ page }) => {
+  await page.evaluate(() => showPage('calc'));
+  await page.waitForFunction(() => document.getElementById('bankTabs')?.children.length > 0);
+  await page.evaluate(() => { document.getElementById('priceSlider').value = 195; calculate(); document.getElementById('extraSlider').value = 500; });
+  const khan = await page.evaluate(() => banks.findIndex((b) => /Хаан/.test(b.name) && !b.verified));
+  await page.evaluate(() => selectBank(0));
+  await expect(page.locator('#savedInterest')).toHaveText(/^\d+\.\d сая ₮$/);
+  const golomtSaved = await page.locator('#savedInterest').innerText();
+  expect(khan, 'ХААН банк (хүү тодорхойгүй) banks.json-д байх ёстой').toBeGreaterThanOrEqual(0);
+  // ХААН: rate unknown → the previous bank's savings must be gone.
+  await page.evaluate((i) => selectBank(i), khan);
+  await expect(page.locator('#monthlyAmt')).toHaveText('Тодорхойгүй');
+  await expect(page.locator('#savedInterest')).toHaveText('—');
+  await expect(page.locator('#savedTime')).toHaveText('—');
+  // Бэлэн мөнгө: only the amount paid up front; every loan element hidden.
+  await page.evaluate(() => selectBank(-1));
+  await expect(page.locator('#monthlyHeroLabel')).toHaveText('Шууд төлөх дүн');
+  await expect(page.locator('#monthlyAmt')).toHaveText('195,000,000 ₮');
+  for (const id of ['downRow', 'termRow', 'rateRow', 'breakdownWrap', 'summaryRows', 'earlyPayoffPanel']) {
+    await expect(page.locator('#' + id), id + ' бэлэн мөнгөний горимд нуугдана').toBeHidden();
+  }
+  // Back to Голомт: loan fields return and are recomputed with the chosen conditions.
+  await page.evaluate(() => selectBank(0));
+  await expect(page.locator('#monthlyHeroLabel')).toHaveText('Сарын төлбөр');
+  for (const id of ['downRow', 'termRow', 'rateRow', 'summaryRows', 'earlyPayoffPanel']) await expect(page.locator('#' + id)).toBeVisible();
+  await expect(page.locator('#monthlyAmt')).toHaveText(/^[\d,]+ ₮$/);
+  await expect(page.locator('#savedInterest')).toHaveText(golomtSaved);
+});
+
+test('37. Bank status, dates and count come from banks.json (tab = card = strip)', async ({ page }) => {
+  const data = JSON.parse(fs.readFileSync(path.join(ROOT, 'data', 'banks.json'), 'utf8'));
+  await page.evaluate(() => showPage('calc'));
+  await page.waitForFunction(() => document.getElementById('bankTabs')?.children.length > 0);
+  // Count: registered bank products only — "Бэлэн мөнгө" is not a bank; no hand-written "4".
+  for (const t of await page.locator('[data-bank-count]').allInnerTexts()) expect(t).toBe(String(data.banks.length));
+  expect(await page.locator('body').innerText()).not.toContain('4 банкны');
+  await expect(page.locator('#bankTabs .bank-tab')).toHaveCount(data.banks.length + 1);
+  for (let i = 0; i < data.banks.length; i++) {
+    const b = data.banks[i];
+    const want = b.verified && b.checkedAt ? 'Шалгасан: ' + b.checkedAt : (b.checkedAt ? 'Хүү нийтлэгдээгүй · ' + b.checkedAt : 'Эх сурвалжийг шалгаагүй');
+    await expect(page.locator(`#bankTabs .bank-tab[data-idx="${i}"]`)).toContainText(want);
+    await page.evaluate((x) => selectBank(x), i);
+    await expect(page.locator('#bankInfoCard .bank-info-head')).toContainText(want);
+    await expect(page.locator('#bankInfoCard .bank-info-source')).toHaveAttribute('href', b.sourceUrl);
+    if (!b.verified) {
+      await expect(page.locator('#bankInfoCard')).toContainText('хүү нийтлэгдээгүй');
+      await expect(page.locator(`#bankTabs .bank-tab[data-idx="${i}"]`)).not.toContainText('Шалгасан:');
+    }
+  }
+  await page.evaluate(() => showPage('home'));
+  await expect(page.locator('#banksRow .bank-pill')).toHaveCount(data.banks.length);
+  await expect(page.locator('[data-bank-updated]')).toContainText(data.updatedAt);
+  await expect(page.locator('body')).not.toContainText('бодит цагийн');
+});
+
+test('38. Bank comparison: 195 сая / 60 сая, shortfall, exact minimum, unknown rate, term limit, input kept across banks', async ({ page }, info) => {
+  const data = JSON.parse(fs.readFileSync(path.join(ROOT, 'data', 'banks.json'), 'utf8'));
+  await page.evaluate(() => showPage('calc'));
+  await page.waitForFunction(() => document.getElementById('bankTabs')?.children.length > 0);
+  await page.fill('#priceInput', '195000000');
+  await page.fill('#downInput', '60000000');
+  await page.locator('#downInput').blur();
+  await page.evaluate(() => { document.getElementById('termSlider').value = 20; calculate(); });
+  const golomt = data.banks.findIndex((b) => b.name === 'Голомт Банк');
+  await page.evaluate((i) => selectBank(i), golomt);
+  // Detail calculator: Голомт publishes "40%-иас багагүй" → 78,000,000 ₮ needed, 18,000,000 ₮ short.
+  await expect(page.locator('#downReqNotice')).toHaveText('Шаардлагатай: 78,000,000 ₮ · Дутуу: 18,000,000 ₮');
+  // Switching banks never rewrites the buyer's own 60 сая ₮.
+  await page.evaluate(() => selectBank(1));
+  await expect(page.locator('#downInput')).toHaveValue('60,000,000');
+  await page.evaluate((i) => selectBank(i), golomt);
+  await expect(page.locator('#downInput')).toHaveValue('60,000,000');
+
+  await page.click('#bankCompareBtn');
+  await expect(page.locator('#bankCompare .bc-card')).toHaveCount(data.banks.length);
+  await expect(page.locator('#bankCompare .bc-head')).toContainText('хүсэж буй зээл 135,000,000 ₮');
+  await expect(page.locator('#bankCompare .bc-head')).toContainText('зээл батлагдсан гэсэн үг биш');
+  const gCard = page.locator('#bankCompare .bc-card', { hasText: 'Голомт Банк' });
+  await expect(gCard).toContainText('Шаардлагатай: 78,000,000 ₮ · Дутуу: 18,000,000 ₮');
+  await expect(gCard).toContainText('Амины орон сууцны зээл');
+  // Rate range 16.8–21.6% → payment range for 135,000,000 ₮ over 240 months.
+  const pmt = (P, a, n) => { const r = a / 100 / 12, f = Math.pow(1 + r, n); return P * r * f / (f - 1); };
+  const fmtN = (n) => Math.round(n).toLocaleString('en-US');
+  await expect(gCard).toContainText(`${fmtN(pmt(135e6, 16.8, 240))} – ${fmtN(pmt(135e6, 21.6, 240))} ₮`);
+  await expect(gCard).toContainText(data.banks[golomt].feeText);
+  await expect(gCard.locator('a')).toHaveAttribute('href', data.banks[golomt].sourceUrl);
+  // Unknown-rate products: payment stays empty with the reason.
+  for (const b of data.banks.filter((x) => !x.verified)) {
+    const c = page.locator('#bankCompare .bc-card', { hasText: b.name });
+    await expect(c.locator('.bc-empty')).toHaveText('—');
+    await expect(c).toContainText('хүү нийтлэгдээгүй');
+  }
+  // Subsidised products are named as such.
+  await expect(page.locator('#bankCompare .bc-type', { hasText: 'Хөнгөлөлттэй ипотек (6%)' }).first()).toBeVisible();
+  await shot(page, info, 'bank-compare');
+
+  // Exactly the minimum: 78,000,000 ₮ meets the requirement (reported as requirement met, not approval).
+  await page.fill('#downInput', '78000000');
+  await page.locator('#downInput').blur();
+  await expect(page.locator('#downReqNotice')).toHaveText('Шаардлагатай: 78,000,000 ₮ · Урьдчилгааны доод шаардлага хангагдсан');
+  await expect(gCard).toContainText('Урьдчилгааны доод шаардлага хангагдсан');
+  // Desired term longer than the bank's 240-month maximum → reason shown, 20 years used.
+  await page.evaluate(() => { document.getElementById('termSlider').value = 25; calculate(); });
+  await expect(page.locator('#termLimitNotice')).toContainText('дээд хугацаа 20 жил');
+  await expect(gCard).toContainText('Хүссэн 25 жил нь банкны дээд хугацаа 20 жилээс урт');
+
+  // Product type: confirmed from the official page → shown with its source; otherwise said so.
+  for (const b of data.banks) {
+    const c = page.locator('#bankCompare .bc-card', { hasText: b.name });
+    if (!b.productType) await expect(c.locator('.bc-type')).toHaveText('Бүтээгдэхүүний төрөл баталгаажаагүй');
+    if (b.productTypeSource) await expect(c.locator(`a[href="${b.productTypeSource}"]`, { hasText: 'Төрлийг албан хуудсаар ' + b.productTypeCheckedAt })).toBeVisible();
+  }
+
+  // Nothing floats over the cards: the assistant button steps aside while the panel is open,
+  // and the LAST card's amount, notes and source link are on top and clickable.
+  await expect(page.locator('.bxa-fab')).toBeHidden();
+  const last = page.locator('#bankCompare .bc-card').last();
+  for (const target of [last.locator('.bc-rows dd').nth(2), last.locator('.bc-rows .bc-why').first(), last.locator('.bc-rows a').last()]) {
+    await target.scrollIntoViewIfNeeded();
+    await expect(target).toBeVisible();
+    const onTop = await target.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      const pts = [[r.left + 4, r.top + r.height / 2], [r.left + r.width / 2, r.top + r.height / 2], [r.right - 4, r.top + r.height / 2]];
+      return pts.every(([x, y]) => { const hit = document.elementFromPoint(x, y); return hit && (hit === el || el.contains(hit) || hit.contains(el)); });
+    });
+    expect(onTop, 'бусад элемент халхлаагүй').toBe(true);
+  }
+  await last.locator('.bc-rows a').last().click({ trial: true });
+  await shot(page, info, 'bank-compare-last-card');
+});
+
+test('39. Listings: pill counts, result label and visible cards agree (category, district, reset, hidden demo)', async ({ page }) => {
+  const agree = async (cat) => {
+    const cards = await page.locator('#listingsGrid .listing-card').count();
+    await expect(page.locator('#filterCountLabel')).toHaveText(new RegExp('^' + cards + ' зар'));
+    await expect(page.locator('#cnt-' + cat)).toHaveText(String(cards));
+    return cards;
+  };
+  await page.evaluate(() => showPage('listings'));
+  // Wait for the seeded Firestore listings too (demo listings render first) — measure a settled list.
+  await page.waitForFunction(() => listings.filter((l) => l.firestoreId && /^test-/.test(l.firestoreId)).length >= 9);
+  await page.waitForSelector('#listingsGrid .listing-card');
+  const all = await agree('all');
+  await page.click('.filter-bar .filter-pill[data-cat="apartment"]');
+  const apt = await agree('apartment');
+  expect(apt).toBeLessThanOrEqual(all);
+  await page.click('.filter-bar .filter-pill[data-cat="all"]');
+  await page.selectOption('#fDistrict', 'khan-uul');
+  await page.evaluate(() => applyListingFilter());
+  const kh = await agree('all');
+  expect(kh).toBeLessThan(all);
+  await page.evaluate(() => resetFilters());
+  expect(await agree('all')).toBe(all);
+  // The production case: a demo listing hidden by an admin after the first render.
+  await page.evaluate(() => {
+    const i = listings.findIndex((l) => l.isDemo);
+    listings.splice(i, 1);
+    renderListings(getFilteredListings());
+  });
+  expect(await agree('all')).toBe(all - 1);
 });

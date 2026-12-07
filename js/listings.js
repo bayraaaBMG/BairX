@@ -11,9 +11,12 @@
           Шүүлтүүр цэвэрлэх
         </button>
       </div>`;
+      if (typeof updateFilterCount === 'function') updateFilterCount(0);
       return;
     }
     grid.innerHTML = items.map(l => listingCardHtml(l, { fullFeatures: true })).join('');
+    // Every caller passes getFilteredListings(); the label and pills follow what was drawn.
+    if (typeof updateFilterCount === 'function') updateFilterCount(items.length);
   }
 
   // Grid/list view toggle for the Listings page's browse grid (results header).

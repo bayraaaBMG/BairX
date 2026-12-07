@@ -432,7 +432,7 @@
 <!-- ============ BANKS STRIP ============ -->
 <section class="banks-section" id="banks">
   <div class="banks-inner">
-    <div class="banks-label">Банк дээр дарж шууд зээлийн хуудсанд нь орно уу</div>
+    <div class="banks-label">Банк дээр дарж зээлийн албан ёсны хуудсанд нь орно уу · <span data-bank-updated>мэдээллийг гараар шалгасан огноог банк бүр дээр харуулав</span></div>
     <div class="banks-row" id="banksRow" aria-busy="true">
       <div class="bank-pill skeleton-pill"></div><div class="bank-pill skeleton-pill"></div><div class="bank-pill skeleton-pill"></div><div class="bank-pill skeleton-pill"></div>
     </div>
@@ -1697,22 +1697,28 @@
           <span id="loanCapNoticeText"></span>
         </div>
 
-        <div class="input-row">
+        <div class="input-row" id="downRow">
           <div class="input-label">
-            <span class="input-label-text">Урьдчилгаа</span>
+            <label class="input-label-text" for="downInput">Өөрт байгаа урьдчилгаа</label>
             <span class="input-label-val" id="downVal">30% · 120,000,000₮</span>
           </div>
-          <input type="range" min="10" max="90" value="30" class="slider" id="downSlider" aria-label="Урьдчилгаа" />
-          <div class="slider-marks"><span id="downMinMark">10%</span><span id="downMaxMark">90%</span></div>
+          <div class="calc-price-input-wrap calc-down-input-wrap">
+            <input type="text" inputmode="numeric" id="downInput" class="calc-price-input calc-down-input" aria-label="Өөрт байгаа урьдчилгаа, төгрөгөөр" />
+            <span class="calc-price-suffix">₮</span>
+          </div>
+          <input type="range" min="0" max="90" value="30" class="slider" id="downSlider" aria-label="Урьдчилгаа, үнийн хувиар" />
+          <div class="slider-marks"><span id="downMinMark">0%</span><span id="downMaxMark">90%</span></div>
+          <div id="downReqNotice" class="calc-req-notice" role="status"></div>
         </div>
 
-        <div class="input-row">
+        <div class="input-row" id="termRow">
           <div class="input-label">
-            <span class="input-label-text">Хугацаа</span>
+            <span class="input-label-text">Хүсэж буй хугацаа</span>
             <span class="input-label-val" id="termVal">240 сар (20 жил)</span>
           </div>
           <input type="range" min="5" max="30" value="20" class="slider" id="termSlider" aria-label="Хугацаа" />
           <div class="slider-marks"><span>5 жил</span><span id="termMaxMark">30 жил</span></div>
+          <div id="termLimitNotice" class="calc-req-notice is-unknown" style="display:none;"></div>
         </div>
 
         <div class="input-row" id="rateRow">
@@ -1729,7 +1735,7 @@
       <!-- Result -->
       <div class="calc-inputs calc-result-card">
         <div class="monthly-hero">
-          <div class="monthly-hero-label">Сарын төлбөр · <span id="monthlyBankName">—</span></div>
+          <div class="monthly-hero-label"><span id="monthlyHeroLabel">Сарын төлбөр</span> · <span id="monthlyBankName">—</span></div>
           <div class="monthly-hero-amount" id="monthlyAmt">—</div>
         </div>
 
@@ -1746,6 +1752,13 @@
 
         <div class="calc-explain" id="calcExplain"></div>
       </div>
+    </div>
+
+    <!-- Bank comparison: every product in data/banks.json against the buyer's own price,
+         down payment (₮) and desired term — the single-bank calculator above is unchanged. -->
+    <div class="bank-compare-wrap">
+      <button type="button" class="btn btn-blue" id="bankCompareBtn" aria-expanded="false" aria-controls="bankCompare" onclick="toggleBankCompare()">Банкны харьцуулалт</button>
+      <div id="bankCompare" class="bank-compare" hidden></div>
     </div>
 
     <!-- Early payoff simulator — unchanged logic, kept as its own accent panel below the
@@ -2072,7 +2085,7 @@
         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#009878" stroke-width="2"><rect x="4" y="2" width="16" height="20" rx="2"/><path d="M8 6h8M8 10h8M8 14h4"/></svg>
       </div>
       <h4>Ипотекийн тооцоолуур</h4>
-      <p style="font-size:13px;color:var(--ink-3);">Сарын төлбөр, нийт хүү, 4 банкны нөхцөлийг харьцуулж тооцно.</p>
+      <p style="font-size:13px;color:var(--ink-3);">Сарын төлбөр, нийт хүү, <span data-bank-count>олон</span> банкны нөхцөлийг харьцуулж тооцно.</p>
       <div style="margin-top:12px;font-size:12px;font-weight:700;color:var(--primary);display:flex;align-items:center;gap:4px;">
         Тооцоолох <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M5 12h14M13 5l7 7-7 7"/></svg>
       </div>
@@ -2138,7 +2151,7 @@
           <li><a onclick="scrollToSection('calc')">Зээл тооцоолуур</a></li>
           <li><a onclick="scrollToSection('afford')">Чадварын үнэлгээ</a></li>
           <li><a onclick="scrollToSection('forecast')">Хөрөнгө оруулалт</a></li>
-          <li><a onclick="scrollToSection('calc')">Банкны харьцуулалт</a></li>
+          <li><a href="/loan" onclick="openBankCompare(); return false;">Банкны харьцуулалт</a></li>
         </ul>
       </div>
       <div class="footer-col">
