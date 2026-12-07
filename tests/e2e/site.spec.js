@@ -732,34 +732,40 @@ test('37. Bank status, dates and count come from banks.json (tab = card = strip)
   await expect(page.locator('#bankTabs .bank-tab')).toHaveCount(data.banks.length + 1);
   for (let i = 0; i < data.banks.length; i++) {
     const b = data.banks[i];
-    const want = b.verified && b.checkedAt ? 'Шалгасан: ' + b.checkedAt : (b.checkedAt ? 'Хүү нийтлэгдээгүй · ' + b.checkedAt : 'Эх сурвалжийг шалгаагүй');
+    const want = b.verified && b.checkedAt ? 'Шалгасан: ' + b.checkedAt : 'Нөхцөлийг баталгаажуулж чадсангүй';
     await expect(page.locator(`#bankTabs .bank-tab[data-idx="${i}"]`)).toContainText(want);
     await page.evaluate((x) => selectBank(x), i);
     await expect(page.locator('#bankInfoCard .bank-info-head')).toContainText(want);
     await expect(page.locator('#bankInfoCard .bank-info-source')).toHaveAttribute('href', b.sourceUrl);
-    if (!b.verified) {
-      await expect(page.locator('#bankInfoCard')).toContainText('хүү нийтлэгдээгүй');
-      await expect(page.locator(`#bankTabs .bank-tab[data-idx="${i}"]`)).not.toContainText('Шалгасан:');
-    }
+    if (!b.verified) await expect(page.locator(`#bankTabs .bank-tab[data-idx="${i}"]`)).not.toContainText('Шалгасан:');
   }
+  // Never a guessed "the bank did not publish a rate".
+  expect(await page.locator('#calc').innerText()).not.toContain('хүү нийтлэгдээгүй');
   await page.evaluate(() => showPage('home'));
   await expect(page.locator('#banksRow .bank-pill')).toHaveCount(data.banks.length);
   await expect(page.locator('[data-bank-updated]')).toContainText(data.updatedAt);
   await expect(page.locator('body')).not.toContainText('бодит цагийн');
 });
 
-test('38. Bank comparison: 195 сая / 60 сая, shortfall, exact minimum, unknown rate, term limit, input kept across banks', async ({ page }, info) => {
+test('38. Bank comparison: 195 сая / 60 сая, shortfall (40% demo), exact minimum, unknown rate, term limit, input kept', async ({ page }, info) => {
   const data = JSON.parse(fs.readFileSync(path.join(ROOT, 'data', 'banks.json'), 'utf8'));
   await page.evaluate(() => showPage('calc'));
   await page.waitForFunction(() => document.getElementById('bankTabs')?.children.length > 0);
+  // The 40%-minimum demo product from the spec: 195,000,000 ₮ with 60,000,000 ₮ down.
+  const demo = await page.evaluate(() => downRequirementText(evaluateProduct({ name: 'Демо', productName: 'Демо', verified: true, annualRateText: '16.8–21.6%', downPaymentText: '40%-иас багагүй', loanTermText: '240 сар хүртэл' }, 195e6, 60e6, 20)));
+  expect(demo).toBe('Шаардлагатай: 78,000,000 ₮ · Дутуу: 18,000,000 ₮');
+
   await page.fill('#priceInput', '195000000');
   await page.fill('#downInput', '60000000');
   await page.locator('#downInput').blur();
   await page.evaluate(() => { document.getElementById('termSlider').value = 20; calculate(); });
   const golomt = data.banks.findIndex((b) => b.name === 'Голомт Банк');
+  const gMin = parseInt(data.banks[golomt].downPaymentText.match(/(\d+)\s*%/)[1], 10);
+  const gReq = Math.round(195e6 * gMin / 100);
+  const fmtN = (n) => Math.round(n).toLocaleString('en-US');
+  const gWant = 60e6 >= gReq ? `Шаардлагатай: ${fmtN(gReq)} ₮ · Урьдчилгааны доод шаардлага хангагдсан` : `Шаардлагатай: ${fmtN(gReq)} ₮ · Дутуу: ${fmtN(gReq - 60e6)} ₮`;
   await page.evaluate((i) => selectBank(i), golomt);
-  // Detail calculator: Голомт publishes "40%-иас багагүй" → 78,000,000 ₮ needed, 18,000,000 ₮ short.
-  await expect(page.locator('#downReqNotice')).toHaveText('Шаардлагатай: 78,000,000 ₮ · Дутуу: 18,000,000 ₮');
+  await expect(page.locator('#downReqNotice')).toHaveText(gWant);
   // Switching banks never rewrites the buyer's own 60 сая ₮.
   await page.evaluate(() => selectBank(1));
   await expect(page.locator('#downInput')).toHaveValue('60,000,000');
@@ -771,28 +777,26 @@ test('38. Bank comparison: 195 сая / 60 сая, shortfall, exact minimum, unk
   await expect(page.locator('#bankCompare .bc-head')).toContainText('хүсэж буй зээл 135,000,000 ₮');
   await expect(page.locator('#bankCompare .bc-head')).toContainText('зээл батлагдсан гэсэн үг биш');
   const gCard = page.locator('#bankCompare .bc-card', { hasText: 'Голомт Банк' });
-  await expect(gCard).toContainText('Шаардлагатай: 78,000,000 ₮ · Дутуу: 18,000,000 ₮');
+  await expect(gCard).toContainText(gWant);
   await expect(gCard).toContainText('Амины орон сууцны зээл');
-  // Rate range 16.8–21.6% → payment range for 135,000,000 ₮ over 240 months.
   const pmt = (P, a, n) => { const r = a / 100 / 12, f = Math.pow(1 + r, n); return P * r * f / (f - 1); };
-  const fmtN = (n) => Math.round(n).toLocaleString('en-US');
   await expect(gCard).toContainText(`${fmtN(pmt(135e6, 16.8, 240))} – ${fmtN(pmt(135e6, 21.6, 240))} ₮`);
   await expect(gCard).toContainText(data.banks[golomt].feeText);
-  await expect(gCard.locator('a')).toHaveAttribute('href', data.banks[golomt].sourceUrl);
-  // Unknown-rate products: payment stays empty with the reason.
+  await expect(gCard.locator('a').last()).toHaveAttribute('href', data.banks[golomt].sourceUrl);
+  // Unconfirmed-rate products: empty payment with the reason + a field for the buyer's own rate.
   for (const b of data.banks.filter((x) => !x.verified)) {
     const c = page.locator('#bankCompare .bc-card', { hasText: b.name });
     await expect(c.locator('.bc-empty')).toHaveText('—');
-    await expect(c).toContainText('хүү нийтлэгдээгүй');
+    await expect(c).toContainText('Нөхцөлийг баталгаажуулж чадсангүй');
+    await expect(c.locator('.manual-rate-input')).toHaveValue('');
   }
-  // Subsidised products are named as such.
   await expect(page.locator('#bankCompare .bc-type', { hasText: 'Хөнгөлөлттэй ипотек (6%)' }).first()).toBeVisible();
   await shot(page, info, 'bank-compare');
 
-  // Exactly the minimum: 78,000,000 ₮ meets the requirement (reported as requirement met, not approval).
-  await page.fill('#downInput', '78000000');
+  // Exactly the minimum (from the data) meets the requirement — reported as that, not approval.
+  await page.fill('#downInput', String(gReq));
   await page.locator('#downInput').blur();
-  await expect(page.locator('#downReqNotice')).toHaveText('Шаардлагатай: 78,000,000 ₮ · Урьдчилгааны доод шаардлага хангагдсан');
+  await expect(page.locator('#downReqNotice')).toHaveText(`Шаардлагатай: ${fmtN(gReq)} ₮ · Урьдчилгааны доод шаардлага хангагдсан`);
   await expect(gCard).toContainText('Урьдчилгааны доод шаардлага хангагдсан');
   // Desired term longer than the bank's 240-month maximum → reason shown, 20 years used.
   await page.evaluate(() => { document.getElementById('termSlider').value = 25; calculate(); });
@@ -853,4 +857,89 @@ test('39. Listings: pill counts, result label and visible cards agree (category,
     renderListings(getFilteredListings());
   });
   expect(await agree('all')).toBe(all - 1);
+});
+
+test('40. 400 сая / 120 сая / 240 сар: official-rate banks compute directly; unconfirmed bank uses the buyer\'s own rate (per product, session only)', async ({ page }, info) => {
+  const data = JSON.parse(fs.readFileSync(path.join(ROOT, 'data', 'banks.json'), 'utf8'));
+  // Independent annuity formula — the expected numbers are NOT taken from the app.
+  const pmt = (P, a, n) => { const r = a / 100 / 12, f = Math.pow(1 + r, n); return P * r * f / (f - 1); };
+  const fmtN = (n) => Math.round(n).toLocaleString('en-US');
+  const idx = (re) => data.banks.findIndex((b) => re.test(b.name));
+  const golomt = idx(/Голомт/), tdb = idx(/Худалдаа Хөгжлийн/), capitron = idx(/Капитрон/), khan = idx(/Хаан/);
+
+  await page.evaluate(() => showPage('calc'));
+  await page.waitForFunction(() => document.getElementById('bankTabs')?.children.length > 0);
+  await page.fill('#priceInput', '400000000');
+  await page.fill('#downInput', '120000000');
+  await page.locator('#downInput').blur();
+  await page.evaluate(() => { document.getElementById('termSlider').value = 20; calculate(); });
+  await expect(page.locator('#termVal')).toHaveText('240 сар (20 жил)');
+
+  // 1) Official rate (range) — Голомт 16.8% at the bottom of its published range.
+  await page.evaluate((i) => selectBank(i), golomt);
+  await expect(page.locator('#monthlyAmt')).toHaveText(fmtN(pmt(280e6, 16.8, 240)) + ' ₮');
+  await expect(page.locator('#monthlyRateNote')).toHaveText('Албан хүү 16.8%');
+  await expect(page.locator('#loanAmt')).toHaveText('280,000,000₮');
+
+  // 2) Official tiered rate — ХХБ: 120/400 = 30.0% down → "20.0%–30.0%" tier → 20.40%.
+  const tier = data.banks[tdb].rateTiers.find((t) => 30 >= t.downMinPct && (t.downMaxPct == null || 30 <= t.downMaxPct));
+  await page.evaluate((i) => selectBank(i), tdb);
+  await expect(page.locator('#monthlyAmt')).toHaveText(fmtN(pmt(280e6, tier.rate, 240)) + ' ₮');
+  await expect(page.locator('#monthlyRateNote')).toContainText(tier.label);
+  await expect(page.locator('#monthlyRateNote')).toContainText(String(tier.rate).replace(/0+$/, ''));
+
+  // 3) Капитрон now has an official, sourced rate (нийтийн орон сууц 20.40–24.00%, 180 сар max).
+  await page.evaluate((i) => selectBank(i), capitron);
+  await expect(page.locator('#termLimitNotice')).toContainText('дээд хугацаа 15 жил');
+  await expect(page.locator('#monthlyAmt')).toHaveText(fmtN(pmt(280e6, 20.4, 180)) + ' ₮');
+  await expect(page.locator('#manualRateInput')).toHaveCount(0);
+
+  // 4) ХААН: official conditions could not be confirmed → empty field, no payment until typed.
+  await page.evaluate((i) => selectBank(i), khan);
+  await expect(page.locator('#monthlyAmt')).toHaveText('Тодорхойгүй');
+  await expect(page.locator('#manualRateInput')).toHaveValue('');
+  await expect(page.locator('#rateUnverifiedNotice')).toContainText('Нөхцөлийг баталгаажуулж чадсангүй');
+  await expect(page.locator('#downReqNotice')).toContainText('Доод урьдчилгаа баталгаажаагүй');
+  await page.fill('#manualRateInput', '18');
+  const k18 = fmtN(pmt(280e6, 18, 240)) + ' ₮';
+  await expect(page.locator('#monthlyAmt')).toHaveText(k18);
+  await expect(page.locator('#monthlyRateNote')).toContainText('Таны оруулсан хүүгээр тооцов (18%)');
+  // "5 жил тутам хувьсах" → first-period payment only; no whole-term interest or savings.
+  await expect(page.locator('#monthlyHeroLabel')).toHaveText('Оруулсан хүүгээр тооцсон эхний үеийн сарын төлбөр');
+  await expect(page.locator('#totalInterestRow')).toBeHidden();
+  await expect(page.locator('#totalPayRow')).toBeHidden();
+  await expect(page.locator('#savedInterest')).toHaveText('—');
+  await expect(page.locator('#downReqNotice')).not.toContainText('хангагдсан');
+
+  // Same inputs → same amount in the comparison card; editing the rate updates both.
+  await page.click('#bankCompareBtn');
+  const kCard = page.locator('#bankCompare .bc-card', { hasText: 'Хаан Банк' });
+  await expect(kCard.locator('.bc-amount')).toHaveText(k18);
+  await expect(kCard).toContainText('Таны оруулсан хүүгээр тооцов (18%)');
+  await expect(kCard.locator('.manual-rate-input')).toHaveValue('18');
+  await kCard.locator('.manual-rate-input').fill('19.5');
+  const k195 = fmtN(pmt(280e6, 19.5, 240)) + ' ₮';
+  await expect(kCard.locator('.bc-amount')).toHaveText(k195);
+  await expect(page.locator('#monthlyAmt')).toHaveText(k195);
+  await expect(page.locator('#manualRateInput')).toHaveValue('19.5');
+  // Golomt's card is unaffected by the rate typed for ХААН.
+  const gCard = page.locator('#bankCompare .bc-card', { hasText: 'Голомт Банк' });
+  await expect(gCard.locator('.bc-amount')).toHaveText(`${fmtN(pmt(280e6, 16.8, 240))} – ${fmtN(pmt(280e6, 21.6, 240))} ₮`);
+  await shot(page, info, 'user-rate');
+
+  // The typed rate belongs to ХААН's product only — another unconfirmed product never inherits it,
+  // and it is never written into the bank data.
+  const leak = await page.evaluate(() => evaluateProduct({ name: 'Өөр банк', productName: 'Орон сууцны зээл', verified: false, annualRateText: 'Тодорхойгүй', downPaymentText: 'Тодорхойгүй', loanTermText: 'Тодорхойгүй' }, 400e6, 120e6, 20).rate);
+  expect(leak).toBeNull();
+  expect(await page.evaluate(() => banks.find((b) => /Хаан/.test(b.name)).annualRateText)).toBe('Тодорхойгүй');
+
+  // Clearing the rate empties the result again.
+  await kCard.locator('.manual-rate-input').fill('');
+  await expect(kCard.locator('.bc-empty')).toHaveText('—');
+  await expect(page.locator('#monthlyAmt')).toHaveText('Тодорхойгүй');
+
+  // Cash mode hides every loan field, including the rate field.
+  await page.evaluate(() => selectBank(-1));
+  await expect(page.locator('#monthlyAmt')).toHaveText('400,000,000 ₮');
+  for (const id of ['downRow', 'termRow', 'rateRow', 'rateUnverifiedNotice', 'summaryRows', 'earlyPayoffPanel']) await expect(page.locator('#' + id)).toBeHidden();
 });

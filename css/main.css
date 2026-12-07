@@ -4059,3 +4059,17 @@
      amounts, notes and source links): it steps aside while that panel is open on /loan. */
   body:has(#calc.page-active #bankCompare:not([hidden])) .bxa-fab { display: none; }
   .bc-type.is-unverified { background: var(--paper-3); color: var(--ink-3); }
+
+  /* ===== Loan calculator: rate source + buyer-entered rate ===== */
+  .monthly-rate-note { margin-top: 6px; font-size: 12.5px; font-weight: 600; color: var(--ink-3); }
+  .monthly-rate-note:empty { display: none; }
+  .monthly-rate-note.is-user, .bc-why.bc-user-rate { color: #B45309; font-weight: 800; }
+  .manual-rate { display: flex; flex-direction: column; gap: 5px; margin-top: 10px; }
+  .manual-rate-label { font-size: 12.5px; font-weight: 700; color: var(--ink-2); }
+  .manual-rate-input-wrap { position: relative; max-width: 180px; }
+  .manual-rate-input { width: 100%; padding-right: 30px; font-family: 'JetBrains Mono', monospace; font-weight: 700; }
+  .manual-rate-suffix { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); color: var(--ink-3); font-weight: 700; pointer-events: none; }
+  .manual-rate-help { font-size: 11.5px; color: var(--ink-3); }
+  .rate-unverified-text { line-height: 1.5; }
+  .bc-amount { font-size: 15px; }
+  .bank-info-tiers { font-size: 12px; font-weight: 600; }

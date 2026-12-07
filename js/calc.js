@@ -37,19 +37,24 @@
   }
 
   // ---- Bank status: ONE derivation used by the tab, the info card, the home strip and the
-  // comparison, so a bank can never read "Шалгасан" in one place and "Шалгаагүй" in another.
-  //   verified  — official source checked on checkedAt and the rate is published there
-  //   no_rate   — official source checked on checkedAt, but no rate is published there
-  //   unchecked — the source has not been checked (no checkedAt)
-  // Dates are the manual check dates from banks.json; nothing here is "real-time".
+  // comparison, so a bank can never read "Шалгасан" in one place and something else in another.
+  //   verified    — the official product page was read on checkedAt and the rate is on it
+  //   unconfirmed — the official page could not be read (404, captcha, error) → we say exactly
+  //                 that; we never guess that the bank "did not publish" a rate
+  //   no_rate     — only when banks.json explicitly records rateNotPublished: true
+  // Dates are manual check dates from banks.json; nothing here is "real-time".
   function bankStatus(b) {
     if (!b) return { key: 'cash', short: '', label: '' };
-    if (b.verified && b.checkedAt) return { key: 'verified', short: 'Шалгасан: ' + b.checkedAt, label: 'Албан эх сурвалжаас ' + b.checkedAt + '-нд шалгасан' };
-    if (b.checkedAt) return { key: 'no_rate', short: 'Хүү нийтлэгдээгүй · ' + b.checkedAt, label: 'Эх сурвалжийг ' + b.checkedAt + '-нд шалгасан боловч хүү нийтлэгдээгүй' };
-    return { key: 'unchecked', short: 'Эх сурвалжийг шалгаагүй', label: 'Эх сурвалжийг шалгаагүй' };
+    if (b.verified && b.checkedAt) {
+      const re = b.recheck && b.recheck.result === 'unreachable' ? ` (${b.recheck.date}-нд дахин шалгахад албан хуудас нээгдээгүй)` : '';
+      return { key: 'verified', short: 'Шалгасан: ' + b.checkedAt, label: 'Албан эх сурвалжаас ' + b.checkedAt + '-нд шалгасан' + re };
+    }
+    if (b.rateNotPublished && b.checkedAt) return { key: 'no_rate', short: 'Хүү нийтлэгдээгүй · ' + b.checkedAt, label: 'Эх сурвалжийг ' + b.checkedAt + '-нд шалгасан боловч хүү нийтлэгдээгүй' };
+    const when = b.sourceCheckedAt ? ' (' + b.sourceCheckedAt + ')' : '';
+    return { key: 'unconfirmed', short: 'Нөхцөлийг баталгаажуулж чадсангүй', label: 'Нөхцөлийг баталгаажуулж чадсангүй' + when + (b.sourceNote ? ': ' + b.sourceNote : '') };
   }
   function bankCheckedText(b) { return bankStatus(b).short; }
-  function bankRateShort(b) { return b.verified && b.annualRateText ? b.annualRateText.split('(')[0].trim() : 'Хүү тодорхойгүй'; }
+  function bankRateShort(b) { return b.verified && b.annualRateText ? b.annualRateText.split('(')[0].trim() : 'Албан хүү тодорхойгүй'; }
   const PRODUCT_TYPE_LABEL = { standard: 'Орон сууцны энгийн зээл', amin: 'Амины орон сууцны зээл', subsidized: 'Хөнгөлөлттэй ипотек (6%)' };
   // A product type is only shown when banks.json carries one; a missing/null type means it
   // could not be confirmed from the bank's own product page — said so, never guessed.
@@ -108,11 +113,39 @@
     return principalT * r * f / (f - 1);
   }
 
+  // ---- A rate the buyer typed in (from their bank) for a product whose official rate we could
+  // not confirm. Session-only and per product: never written to banks.json, never mixed with
+  // official data, never carried to another bank.
+  const userRates = new Map();
+  const productKey = (b) => b.name + '|' + b.productName;
+  function getUserRate(b) { const v = b ? userRates.get(productKey(b)) : null; return typeof v === 'number' ? v : null; }
+  function setUserRate(idx, raw) {
+    const b = banks[idx];
+    if (!b) return;
+    const v = parseFloat(String(raw).replace(',', '.'));
+    if (Number.isFinite(v) && v > 0 && v < 100) userRates.set(productKey(b), v); else userRates.delete(productKey(b));
+    calculate();
+  }
+
   // One product evaluated against the buyer's own inputs (all amounts ₮, term in years).
   // Pure: used by both the single-bank calculator and the comparison, so they always agree.
+  // Rate source, in order: the bank's official tier for the buyer's down payment → the
+  // official rate (range) → the rate the buyer typed in → none (no payment shown).
   // Meeting the down-payment minimum is reported as exactly that — never as an approval.
   function evaluateProduct(b, priceT, downT, termY) {
-    const rate = parseBankRateRange(b);
+    const official = parseBankRateRange(b);
+    const downPct = priceT > 0 ? downT / priceT * 100 : 0;
+    let rate = null, rateSource = null, tier = null, tierNote = '';
+    if (official && Array.isArray(b.rateTiers) && b.rateTiers.length) {
+      const sorted = b.rateTiers.slice().sort((x, y) => x.downMinPct - y.downMinPct);
+      tier = sorted.filter(t => downPct + 1e-9 >= t.downMinPct).pop() || null;
+      if (!tier) { tier = sorted[0]; tierNote = `Урьдчилгаа хамгийн доод шатлалд (${sorted[0].downMinPct}%) хүрээгүй тул тэр шатлалын хүүгээр тооцов.`; }
+      rate = { min: tier.rate, max: tier.rate }; rateSource = 'tier';
+    } else if (official) {
+      rate = official; rateSource = 'official';
+    } else if (getUserRate(b) != null) {
+      rate = { min: getUserRate(b), max: getUserRate(b) }; rateSource = 'user';
+    }
     const downMinPct = parseBankDownMinPct(b);
     const maxTermMo = parseBankMaxTermMonths(b);
     const requiredDown = downMinPct != null ? Math.round(priceT * downMinPct / 100) : null;
@@ -125,22 +158,32 @@
     const usedTermY = maxTermY && termY > maxTermY ? maxTermY : termY;
     const termNote = maxTermY && termY > maxTermY
       ? `Хүссэн ${termY} жил нь банкны дээд хугацаа ${maxTermY} жилээс урт тул ${maxTermY} жилээр тооцов.`
-      : (maxTermY == null ? 'Дээд хугацаа нийтлэгдээгүй тул хүссэн хугацаагаар тооцов.' : '');
+      : (maxTermY == null ? 'Дээд хугацаа баталгаажаагүй тул хүссэн хугацаагаар тооцов.' : '');
+    const variable = !!b.rateVariable;
     const monthly = rate ? { min: monthlyPayment(financed, rate.min, usedTermY * 12), max: monthlyPayment(financed, rate.max, usedTermY * 12) } : null;
-    return { b, status: bankStatus(b), rate, downMinPct, requiredDown, shortfall, loan, capT, capGap, financed, maxTermY, usedTermY, termNote, monthly };
+    return { b, status: bankStatus(b), rate, rateSource, tier, tierNote, downPct, variable, downMinPct, requiredDown, shortfall, loan, capT, capGap, financed, maxTermY, usedTermY, termNote, monthly };
   }
   function downRequirementText(ev) {
-    if (ev.requiredDown == null) return 'Доод урьдчилгаа нийтлэгдээгүй';
+    if (ev.requiredDown == null) return 'Доод урьдчилгаа баталгаажаагүй — шаардлага хангасан эсэхийг дүгнэхгүй';
     return ev.shortfall > 0
       ? `Шаардлагатай: ${fmt(ev.requiredDown)} ₮ · Дутуу: ${fmt(ev.shortfall)} ₮`
       : `Шаардлагатай: ${fmt(ev.requiredDown)} ₮ · Урьдчилгааны доод шаардлага хангагдсан`;
   }
+  function pctText(v) { return (Math.round(v * 100) / 100).toString() + '%'; }
+  // The one sentence that says where the rate came from — shown next to the amount in both views.
+  function rateSourceText(ev) {
+    if (!ev.rate) return '';
+    if (ev.rateSource === 'user') return `Таны оруулсан хүүгээр тооцов (${pctText(ev.rate.min)})` + (ev.variable ? ' · эхний үеийн сарын төлбөр' : '');
+    if (ev.rateSource === 'tier') return `${ev.tier.label} шатлалын албан хүү ${pctText(ev.rate.min)}` + (ev.tierNote ? ' · ' + ev.tierNote : '');
+    return ev.rate.min === ev.rate.max ? `Албан хүү ${pctText(ev.rate.min)}` : `Албан хүүгийн муж ${pctText(ev.rate.min)}–${pctText(ev.rate.max)}`;
+  }
 
-  let currentRate = null;       // null = selected bank's rate is unverified — never fabricated
+  let currentRate = null;       // null = no rate to compute with — never fabricated
   let currentLoanName = '';     // used in the loan-cap notice sentence + Afford section's detail text
   let currentLoanCap = null;    // сая ₮ — some 6% programs are capped by the program's own limit
   let currentBankIdx = 0;       // index into `banks`, or -1 for the synthetic "Бэлэн мөнгө" tab
   let currentBankDisplayName = '';
+  let currentRateSource = null; // 'official' (slider within the published range) | 'tier' | 'user' | null
   // The buyer's own down payment in ₮, typed once. Switching banks never changes it; null
   // until they enter one (then 30% of the price is used as the starting value).
   let userDownT = null;
@@ -185,6 +228,8 @@
     const badge = st.key === 'verified'
       ? `<span class="bank-info-verified">✓ ${esc(st.short)}</span>`
       : `<span class="bank-info-unverified">${esc(st.short)}</span>`;
+    const tiers = Array.isArray(bank.rateTiers) && bank.rateTiers.length
+      ? `<div style="grid-column:1/-1;"><div class="bank-info-item-label">Хүүгийн шатлал (албан)</div><div class="bank-info-item-value bank-info-tiers">${bank.rateTiers.map(t => `${esc(t.label)}: ${esc(pctText(t.rate))}`).join(' · ')}</div></div>` : '';
     el.innerHTML = `
       <div class="bank-info-head">
         <div class="bank-logo" style="background:${bank.color};${bank.dark ? 'color:#0A1628;' : ''}">${esc(bank.short)}</div>
@@ -196,11 +241,23 @@
         <div><div class="bank-info-item-label">Урьдчилгаа</div><div class="bank-info-item-value">${esc(bank.downPaymentText)}</div></div>
         <div><div class="bank-info-item-label">Хугацаа</div><div class="bank-info-item-value">${esc(bank.loanTermText)}</div></div>
         <div><div class="bank-info-item-label">Нэмэлт нөхцөл</div><div class="bank-info-item-value" style="font-size:11.5px;font-weight:500;">${esc(bank.feeText)}</div></div>
+        ${tiers}
         <div style="grid-column:1/-1;"><div class="bank-info-item-label">Холбоо барих утас</div><div class="bank-info-item-value">${bank.phone ? esc(bank.phone) : 'Тодорхойгүй'}</div></div>
       </div>
-      <div class="bank-info-status">${esc(st.label)}</div>
+      <div class="bank-info-status">${esc(st.label)}${bank.rateVariable ? ' · Бүтээгдэхүүний нэрээр хүү нь 5 жил тутам хувьсах.' : ''}</div>
       <a class="bank-info-source" href="${esc(bank.sourceUrl)}" target="_blank" rel="noopener">Банкны албан ёсны хуудас →</a>
     `;
+  }
+
+  // Manual-rate field for a product whose official rate could not be confirmed. Built once per
+  // bank selection (not on every keystroke) so typing never loses focus.
+  function manualRateFieldHtml(b, idx, id) {
+    const v = getUserRate(b);
+    return `<label class="manual-rate">
+      <span class="manual-rate-label">Банкнаас авсан жилийн хүүгээ оруулж тооцох</span>
+      <span class="manual-rate-input-wrap"><input type="text" inputmode="decimal" id="${id}" class="form-input manual-rate-input" value="${v != null ? esc(String(v)) : ''}" placeholder="жнь 18.5" aria-label="${esc(b.name)}: банкнаас авсан жилийн хүү, хувиар" oninput="setUserRate(${idx}, this.value)"><span class="manual-rate-suffix">%</span></span>
+      <span class="manual-rate-help">Зөвхөн ${esc(b.name)}-ны энэ бүтээгдэхүүнд, зөвхөн энэ хуудсанд хэрэглэнэ. Албан мэдээлэл биш.</span>
+    </label>`;
   }
 
   function selectBank(idx) {
@@ -213,6 +270,7 @@
 
     if (idx === -1) {
       currentRate = 0;
+      currentRateSource = null;
       currentLoanName = 'Бэлэн мөнгөөр';
       currentLoanCap = null;
       currentBankDisplayName = 'Бэлэн мөнгө';
@@ -231,6 +289,7 @@
       currentRate = rateRange.min;
       rateRow.style.display = '';
       rateUnverifiedNotice.style.display = 'none';
+      rateUnverifiedNotice.innerHTML = '';
       rateSlider.min = rateRange.min;
       rateSlider.max = rateRange.max;
       rateSlider.value = rateRange.min;
@@ -241,7 +300,7 @@
       currentRate = null;
       rateRow.style.display = 'none';
       rateUnverifiedNotice.style.display = 'block';
-      rateUnverifiedNotice.innerHTML = `${esc(bank.name)}: ${esc(bankStatus(bank).label)} тул тооцоолол хийгдэхгүй байна. <a href="${esc(bank.sourceUrl)}" target="_blank" rel="noopener" style="color:var(--primary);">Банкны хуудас руу очих →</a>`;
+      rateUnverifiedNotice.innerHTML = `<div class="rate-unverified-text">${esc(bank.name)}: ${esc(bankStatus(bank).label)}. <a href="${esc(bank.sourceUrl)}" target="_blank" rel="noopener" style="color:var(--primary);">Банкны хуудас руу очих →</a></div>${manualRateFieldHtml(bank, idx, 'manualRateInput')}`;
     }
 
     // The buyer's down payment and desired term are THEIR inputs — a bank switch never
@@ -281,6 +340,8 @@
     return Math.max(0, Math.min(d, priceT));
   }
 
+  function setRowVisible(id, on) { const el = document.getElementById(id); if (el) el.style.display = on ? '' : 'none'; }
+
   function calculate() {
     const price = parseInt(document.getElementById('priceSlider').value); // сая ₮
     const priceT = price * 1000000;
@@ -291,19 +352,20 @@
     if (section) section.classList.toggle('calc-cash-mode', cash);
     document.getElementById('monthlyBankName').textContent = currentBankDisplayName;
     const heroLabel = document.getElementById('monthlyHeroLabel');
+    const rateNote = document.getElementById('monthlyRateNote');
     const explainEl = document.getElementById('calcExplain');
 
     // ---- Бэлэн мөнгө: no loan at all — only the amount paid up front is shown; the loan
     // inputs, schedule and early-payoff simulator are hidden by .calc-cash-mode (CSS).
     if (cash) {
       if (heroLabel) heroLabel.textContent = 'Шууд төлөх дүн';
+      if (rateNote) rateNote.textContent = '';
       document.getElementById('monthlyAmt').textContent = fmt(priceT) + ' ₮';
       explainEl.innerHTML = `<div class="calc-explain-step"><span class="calc-explain-num">1</span><span><strong>${fmt(priceT)}₮</strong> үнэтэй байрыг бэлэн мөнгөөр, зээлгүйгээр худалдан авна. Зээл, хүү, сарын төлбөр байхгүй.</span></div>`;
       clearEarlyPayoff('Бэлэн мөнгөөр авахад зээл, хүү байхгүй тул хэмнэх хүү ч байхгүй.', '0 ₮', '0 сар');
       if (_bankCompareOpen) renderBankCompare();
       return;
     }
-    if (heroLabel) heroLabel.textContent = 'Сарын төлбөр';
 
     const downT = currentDownT(priceT);
     const downPct = priceT ? Math.round(downT / priceT * 100) : 0;
@@ -322,14 +384,29 @@
       document.getElementById('monthlyAmt').textContent = '—';
       document.getElementById('breakdownWrap').style.display = 'none';
       document.getElementById('summaryRows').style.display = 'none';
+      if (rateNote) rateNote.textContent = '';
       explainEl.innerHTML = '';
       return;
     }
+    // A rate typed in a comparison card shows up in the detail field too (same product, same value).
+    const mri = document.getElementById('manualRateInput');
+    if (mri && document.activeElement !== mri) { const u = getUserRate(bank); mri.value = u != null ? String(u) : ''; }
     const ev = evaluateProduct(bank, priceT, downT, termWanted);
     const term = ev.usedTermY;
     const loanAmt = ev.financed / 1000000; // сая ₮
     const capShortfall = ev.capGap / 1000000;
     const neededLoan = ev.loan / 1000000;
+
+    // Effective rate: official range → the slider position; tier / buyer's own → fixed.
+    currentRateSource = ev.rateSource;
+    if (ev.rateSource === 'tier' || ev.rateSource === 'user') currentRate = ev.rate.min;
+    else if (ev.rateSource !== 'official') currentRate = null;
+    if (ev.rateSource === 'tier') {
+      const rs = document.getElementById('rateSlider');
+      rs.min = ev.rate.min; rs.max = ev.rate.min; rs.value = ev.rate.min; rs.disabled = true;
+      document.getElementById('rateMinMark').textContent = ev.tier.label;
+      document.getElementById('rateMaxMark').textContent = pctText(ev.rate.min);
+    }
 
     const downReq = document.getElementById('downReqNotice');
     if (downReq) {
@@ -355,20 +432,18 @@
     if (_bankCompareOpen) renderBankCompare();
 
     if (currentRate === null) {
-      // Selected bank's rate is unverified — never fabricate a monthly payment for it.
-      clearEarlyPayoff('Сонгосон банкны хүү тодорхойгүй тул хугацаанаас өмнө төлөх хэмнэлтийг тооцохгүй.', '—', '—');
+      // No official rate and the buyer has not typed one — never fabricate a payment.
+      if (heroLabel) heroLabel.textContent = 'Сарын төлбөр';
+      if (rateNote) rateNote.textContent = '';
+      clearEarlyPayoff('Хүү тодорхойгүй тул хугацаанаас өмнө төлөх хэмнэлтийг тооцохгүй.', '—', '—');
       document.getElementById('monthlyAmt').textContent = 'Тодорхойгүй';
       breakdownWrap.style.display = 'none';
       summaryRows.style.display = 'none';
-      explainEl.innerHTML = `<div class="calc-explain-step"><span>${esc(bankStatus(bank).label)} тул тооцоолол хийгдэхгүй байна. Банкны албан ёсны эх сурвалжаас лавлана уу.</span></div>`;
+      explainEl.innerHTML = `<div class="calc-explain-step"><span>${esc(bankStatus(bank).label)}. Банкнаас авсан жилийн хүүгээ дээрх талбарт оруулбал сарын төлбөрийг тооцно.</span></div>`;
       return;
     }
-    breakdownWrap.style.display = '';
-    summaryRows.style.display = '';
-    const earlyEl = document.querySelector('.early-payoff');
-    if (earlyEl) { earlyEl.style.opacity = '1'; earlyEl.style.pointerEvents = 'auto'; }
 
-    const rateText = (Math.round(currentRate * 10) / 10).toString().replace(/\.0$/, '') + '%';
+    const rateText = pctText(currentRate);
     document.getElementById('rateVal').textContent = rateText;
 
     const monthlyRate = currentRate / 100 / 12;
@@ -376,9 +451,21 @@
     const monthly = monthlyPayment(loanAmt * 1000000, currentRate, months);
     const totalPay = monthly * months;
     const totalInterest = totalPay - loanAmt * 1000000;
+    // A rate that changes later (e.g. "5 жил тутам хувьсах") makes every whole-term figure a guess.
+    const firstPeriodOnly = ev.variable;
 
+    if (heroLabel) heroLabel.textContent = firstPeriodOnly ? 'Оруулсан хүүгээр тооцсон эхний үеийн сарын төлбөр' : 'Сарын төлбөр';
     document.getElementById('monthlyAmt').textContent = fmt(monthly) + ' ₮';
+    if (rateNote) {
+      const t = ev.rateSource === 'official' ? `Албан хүү ${rateText}` : rateSourceText(ev);
+      rateNote.textContent = t;
+      rateNote.className = 'monthly-rate-note' + (ev.rateSource === 'user' ? ' is-user' : '');
+    }
     document.getElementById('loanAmt').textContent = fmt(loanAmt * 1000000) + '₮';
+    setRowVisible('totalInterestRow', !firstPeriodOnly);
+    setRowVisible('totalPayRow', !firstPeriodOnly);
+    breakdownWrap.style.display = firstPeriodOnly ? 'none' : '';
+    summaryRows.style.display = '';
     document.getElementById('totalInterest').textContent = fmt(totalInterest) + '₮';
     document.getElementById('totalPay').textContent = fmt(totalPay) + '₮';
 
@@ -389,11 +476,19 @@
     // Auto-generated from the same values just computed above — never a second, separately
     // hand-written copy of the numbers that could drift out of sync with them.
     explainEl.innerHTML = `
-      <div class="calc-explain-step"><span class="calc-explain-num">1</span><span><strong>${fmt(priceT)}₮</strong>-ийн <strong>${downPct}%</strong> буюу <strong>${fmt(downT)}₮</strong> урьдчилгаа төлж, үлдсэн <strong>${fmt(loanAmt * 1000000)}₮</strong>-г <strong>${rateText}</strong> хүүтэй зээлнэ.</span></div>
-      <div class="calc-explain-step"><span class="calc-explain-num">2</span><span>Сар бүр <strong>${fmt(monthly)} ₮</strong> төлж, <strong>${term} жил</strong> үргэлжилнэ. Нийт <strong>${fmt(totalPay)}₮</strong> төлөхөөс <strong>${fmt(totalInterest)}₮</strong> нь хүү.</span></div>
+      <div class="calc-explain-step"><span class="calc-explain-num">1</span><span><strong>${fmt(priceT)}₮</strong>-ийн <strong>${downPct}%</strong> буюу <strong>${fmt(downT)}₮</strong> урьдчилгаа төлж, үлдсэн <strong>${fmt(loanAmt * 1000000)}₮</strong>-г <strong>${rateText}</strong> хүүтэй зээлнэ${ev.rateSource === 'user' ? ' (<strong>таны оруулсан хүү</strong>)' : ''}.</span></div>
+      ${firstPeriodOnly
+        ? `<div class="calc-explain-step"><span class="calc-explain-num">2</span><span>Эхний үед сар бүр <strong>${fmt(monthly)} ₮</strong>. Хүү нь цаашид өөрчлөгдөх бүтээгдэхүүн тул нийт хугацааны хүү, эрт хаалтын хэмнэлтийг тооцохгүй.</span></div>`
+        : `<div class="calc-explain-step"><span class="calc-explain-num">2</span><span>Сар бүр <strong>${fmt(monthly)} ₮</strong> төлж, <strong>${term} жил</strong> үргэлжилнэ. Нийт <strong>${fmt(totalPay)}₮</strong> төлөхөөс <strong>${fmt(totalInterest)}₮</strong> нь хүү.</span></div>`}
       ${ev.shortfall > 0 ? `<div class="calc-explain-step"><span class="calc-explain-num">!</span><span>Банкны доод урьдчилгаанд <strong>${fmt(ev.shortfall)}₮</strong> дутуу тул энэ нөхцөлөөр зээл олгогдохгүй байж болно. Тооцоо нь зөвхөн мэдээллийн зорилготой.</span></div>` : ''}
     `;
 
+    if (firstPeriodOnly) {
+      clearEarlyPayoff('Хүү нь цаашид өөрчлөгдөх тул хугацаанаас өмнө төлөх хэмнэлтийг баталгаатай тооцох боломжгүй.', '—', '—');
+      return;
+    }
+    const earlyEl = document.querySelector('.early-payoff');
+    if (earlyEl) { earlyEl.style.opacity = '1'; earlyEl.style.pointerEvents = 'auto'; }
     calculateEarlyPayoff(loanAmt * 1000000, monthlyRate, monthly, months);
   }
 
@@ -414,37 +509,44 @@
   function renderBankCompare() {
     const el = document.getElementById('bankCompare');
     if (!el) return;
+    // Keep the caret in a rate field the buyer is typing in while the cards re-render.
+    const active = document.activeElement && el.contains(document.activeElement) ? { id: document.activeElement.id, pos: document.activeElement.selectionStart } : null;
     const priceT = parseInt(document.getElementById('priceSlider').value, 10) * 1000000;
     const downT = currentDownT(priceT);
     const termY = parseInt(document.getElementById('termSlider').value, 10);
     if (!banks.length) { el.innerHTML = '<p class="muted-note">Банкны мэдээлэл ачаалж чадсангүй.</p>'; return; }
     const pay = (ev) => {
       if (!ev.monthly) return `<span class="bc-empty">—</span><span class="bc-why">${esc(ev.status.label)}</span>`;
-      const r = ev.rate;
-      return ev.monthly.min === ev.monthly.max || r.min === r.max
-        ? `<strong>${fmt(ev.monthly.min)} ₮</strong><span class="bc-why">${r.min}% хүүгээр</span>`
-        : `<strong>${fmt(ev.monthly.min)} – ${fmt(ev.monthly.max)} ₮</strong><span class="bc-why">${r.min}–${r.max}% хүүгийн мужаар</span>`;
+      const amount = ev.monthly.min === ev.monthly.max
+        ? `<strong class="bc-amount">${fmt(ev.monthly.min)} ₮</strong>`
+        : `<strong class="bc-amount">${fmt(ev.monthly.min)} – ${fmt(ev.monthly.max)} ₮</strong>`;
+      return amount + `<span class="bc-why ${ev.rateSource === 'user' ? 'bc-user-rate' : ''}">${esc(rateSourceText(ev))}</span>`;
     };
     el.innerHTML = `
       <div class="bc-head">
         <div><strong>Таны оруулсан:</strong> байр ${fmt(priceT)} ₮ · урьдчилгаа ${fmt(downT)} ₮ · хүсэж буй зээл ${fmt(Math.max(0, priceT - downT))} ₮ · ${termY} жил</div>
         <div class="muted-note">Банкны албан ёсны хуудсанд нийтлэгдсэн нөхцөлөөр хийсэн ойролцоо тооцоо. Урьдчилгааны шаардлага хангагдсан нь зээл батлагдсан гэсэн үг биш — шийдвэрийг банк гаргана. Мэдээлэл автоматаар шинэчлэгддэггүй; огноо нь гараар шалгасан өдөр.</div>
       </div>
-      <div class="bc-list">${banks.map(b => {
+      <div class="bc-list">${banks.map((b, i) => {
         const ev = evaluateProduct(b, priceT, downT, termY);
-        return `<div class="bc-card bc-${ev.status.key}">
+        const needsUserRate = !parseBankRateRange(b);
+        return `<div class="bc-card bc-${ev.status.key}" data-bank="${esc(b.name)}">
           <div class="bc-title"><span class="bank-logo" style="width:28px;height:28px;font-size:10px;background:${b.color};${b.dark ? 'color:#0A1628;' : ''}">${esc(b.short)}</span>
             <div><div class="bc-bank">${esc(b.name)}</div><div class="bc-product">${esc(b.productName)}</div><div class="bc-type${b.productType ? '' : ' is-unverified'}">${esc(productTypeLabel(b))}</div>${productTypeSourceNote(b) ? `<div class="bc-why">${b.productTypeSource ? `<a href="${esc(b.productTypeSource)}" target="_blank" rel="noopener">${esc(productTypeSourceNote(b))}</a>` : esc(productTypeSourceNote(b))}</div>` : ''}</div></div>
           <dl class="bc-rows">
             <div><dt>Урьдчилгаа</dt><dd class="${ev.requiredDown == null ? '' : ev.shortfall > 0 ? 'neg' : 'pos'}">${esc(downRequirementText(ev))}<span class="bc-why">${esc(b.downPaymentText)}</span></dd></div>
-            <div><dt>Жилийн хүү</dt><dd>${b.verified ? esc(b.annualRateText) : 'Тодорхойгүй'}</dd></div>
-            <div><dt>Сарын төлбөр (${ev.usedTermY} жил)</dt><dd>${pay(ev)}${ev.termNote ? `<span class="bc-why">${esc(ev.termNote)}</span>` : ''}${ev.capGap ? `<span class="bc-why">Хөтөлбөрийн дээд хэмжээ ${fmt(ev.capT)} ₮ — ${fmt(ev.capGap)} ₮-г өөр эх үүсвэрээс.</span>` : ''}</dd></div>
+            <div><dt>Жилийн хүү</dt><dd>${b.verified ? esc(b.annualRateText) : 'Албан хүү тодорхойгүй'}</dd></div>
+            <div><dt>${ev.variable ? 'Эхний үеийн сарын төлбөр' : 'Сарын төлбөр'} (${ev.usedTermY} жил)</dt><dd>${pay(ev)}${ev.termNote ? `<span class="bc-why">${esc(ev.termNote)}</span>` : ''}${ev.capGap ? `<span class="bc-why">Хөтөлбөрийн дээд хэмжээ ${fmt(ev.capT)} ₮ — ${fmt(ev.capGap)} ₮-г өөр эх үүсвэрээс.</span>` : ''}${needsUserRate ? manualRateFieldHtml(b, i, 'bcRate_' + i) : ''}</dd></div>
             <div><dt>Шимтгэл</dt><dd>${esc(b.feeText)}</dd></div>
             <div><dt>Эх сурвалж</dt><dd><a href="${esc(b.sourceUrl)}" target="_blank" rel="noopener">Албан ёсны хуудас →</a><span class="bc-why">${esc(ev.status.label)}</span></dd></div>
           </dl>
-          <button type="button" class="btn btn-ghost bc-pick" onclick="selectBank(${banks.indexOf(b)}); document.getElementById('bankInfoCard').scrollIntoView({behavior:'smooth', block:'center'});">Дэлгэрэнгүй тооцоолох</button>
+          <button type="button" class="btn btn-ghost bc-pick" onclick="selectBank(${i}); document.getElementById('bankInfoCard').scrollIntoView({behavior:'smooth', block:'center'});">Дэлгэрэнгүй тооцоолох</button>
         </div>`;
       }).join('')}</div>`;
+    if (active && active.id) {
+      const again = document.getElementById(active.id);
+      if (again) { again.focus(); try { again.setSelectionRange(active.pos, active.pos); } catch (e) {} }
+    }
   }
 
   // No loan (cash) or no verified rate: the previous bank's savings must not stay on screen.
