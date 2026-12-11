@@ -49,14 +49,14 @@
       const re = b.recheck && b.recheck.result === 'unreachable' ? ` (${b.recheck.date}-нд дахин шалгахад албан хуудас нээгдээгүй)` : '';
       return { key: 'verified', short: 'Шалгасан: ' + b.checkedAt, label: 'Албан эх сурвалжаас ' + b.checkedAt + '-нд шалгасан' + re };
     }
-    if (b.referenceTerms) return { key: 'reference', short: 'Zary.mn жишиг · албан тариф баталгаажаагүй', label: 'Албан тариф баталгаажаагүй. Zary.mn-ийн мэдээлэлд үндэслэсэн урьдчилсан тооцоо.' };
+    if (b.referenceTerms) return { key: 'reference', short: 'Жишиг хүү · албан тариф баталгаажаагүй', label: 'Албан тариф баталгаажаагүй. Урьдчилсан тооцоо.' };
     if (b.rateNotPublished && b.checkedAt) return { key: 'no_rate', short: 'Хүү нийтлэгдээгүй · ' + b.checkedAt, label: 'Эх сурвалжийг ' + b.checkedAt + '-нд шалгасан боловч хүү нийтлэгдээгүй' };
     return { key: 'unconfirmed', short: 'Нөхцөлийг баталгаажуулж чадсангүй', label: 'Албан хүүг баталгаажуулж чадаагүй тул банкнаас санал болгосон хүүгээ оруулж тооцно уу.' };
   }
   function bankCheckedText(b) { return bankStatus(b).short; }
   function bankRateShort(b) {
     if (b.verified && b.annualRateText) return b.annualRateText.split('(')[0].trim();
-    if (b.referenceTerms) return `сарын ${b.referenceTerms.monthlyRatePctMin}–${b.referenceTerms.monthlyRatePctMax}% (Zary.mn)`;
+    if (b.referenceTerms) return `сарын ${b.referenceTerms.monthlyRatePctMin}–${b.referenceTerms.monthlyRatePctMax}%`;
     return 'Албан хүү тодорхойгүй';
   }
   // Annuity with a MONTHLY rate given directly (Zary.mn quotes 1.7–1.8% per month → 0.017 / 0.018).
@@ -157,7 +157,7 @@
     } else if (getUserRate(b) != null) {
       rate = { min: getUserRate(b), max: getUserRate(b) }; rateSource = 'user';
     } else if (b.referenceTerms) {
-      // Third-party reference (Zary.mn), kept apart from the official tariff and labelled as such.
+      // Third-party reference, kept apart from the official tariff and labelled as such.
       const rt = b.referenceTerms;
       rate = { min: rt.monthlyRatePctMin * 12, max: rt.monthlyRatePctMax * 12, monthlyMin: rt.monthlyRatePctMin / 100, monthlyMax: rt.monthlyRatePctMax / 100 };
       rateSource = 'reference';
@@ -176,7 +176,7 @@
     const usedTermY = maxTermY && termY > maxTermY ? maxTermY : termY;
     const termNote = maxTermY && termY > maxTermY
       ? (ref && !parseBankMaxTermMonths(b)
-        ? `Хүссэн ${termY} жил нь Zary-д дурдсан дээд хугацаа ${maxTermY} жилээс урт тул ${maxTermY} жилээр тооцов.`
+        ? `Хүссэн ${termY} жил нь Жишиг нөхцөлийн дээд хугацаа ${maxTermY} жилээс урт тул ${maxTermY} жилээр тооцов.`
         : `Хүссэн ${termY} жил нь банкны дээд хугацаа ${maxTermY} жилээс урт тул ${maxTermY} жилээр тооцов.`)
       : (maxTermY == null ? 'Дээд хугацаа баталгаажаагүй тул хүссэн хугацаагаар тооцов.' : '');
     // "5 жил тутам хувьсах" belongs to the official product; the Zary reference is not tied to it.
@@ -191,8 +191,8 @@
     if (ev.requiredDown == null) return 'Доод урьдчилгаа баталгаажаагүй — шаардлага хангасан эсэхийг дүгнэхгүй';
     if (ev.downSource === 'reference') {
       return ev.shortfall > 0
-        ? `Zary-д дурдсан ${ev.downMinPct}%-ийн урьдчилгаанд ${fmt(ev.shortfall)} ₮ дутна`
-        : `Zary-д дурдсан ${ev.downMinPct}%-ийн урьдчилгаа (${fmt(ev.requiredDown)} ₮) хангагдсан — албан нөхцөл биш`;
+        ? `Жишиг нөхцөлийн ${ev.downMinPct}%-ийн урьдчилгаанд ${fmt(ev.shortfall)} ₮ дутна`
+        : `Жишиг нөхцөлийн ${ev.downMinPct}%-ийн урьдчилгаа (${fmt(ev.requiredDown)} ₮) хангагдсан — албан нөхцөл биш`;
     }
     return ev.shortfall > 0
       ? `Шаардлагатай: ${fmt(ev.requiredDown)} ₮ · Дутуу: ${fmt(ev.shortfall)} ₮`
@@ -203,7 +203,7 @@
   function rateSourceText(ev) {
     if (!ev.rate) return '';
     if (ev.rateSource === 'user') return `Таны оруулсан жилийн хүүгээр тооцов (${pctText(ev.rate.min)})` + (ev.variable ? ' · эхний үеийн сарын төлбөр' : '');
-    if (ev.rateSource === 'reference') return `Zary.mn-ийн мэдээлэлд үндэслэсэн урьдчилсан тооцоо · сарын хүү ${pctText(ev.rate.monthlyMin * 100)}–${pctText(ev.rate.monthlyMax * 100)}`;
+    if (ev.rateSource === 'reference') return `Урьдчилсан тооцоо · сарын хүү ${pctText(ev.rate.monthlyMin * 100)}–${pctText(ev.rate.monthlyMax * 100)}`;
     if (ev.rateSource === 'tier') return `${ev.tier.label} шатлалын албан хүү ${pctText(ev.rate.min)}` + (ev.tierNote ? ' · ' + ev.tierNote : '');
     return ev.rate.min === ev.rate.max ? `Албан хүү ${pctText(ev.rate.min)}` : `Албан хүүгийн муж ${pctText(ev.rate.min)}–${pctText(ev.rate.max)}`;
   }
@@ -263,9 +263,9 @@
           <span class="bank-info-unverified">${esc(st.short)}</span>
         </div>
         ${bank.referenceTerms ? `<div class="bank-info-grid bank-info-ref">
-          <div><div class="bank-info-item-label">Сарын хүү · Zary.mn</div><div class="bank-info-item-value">${esc(bank.referenceTerms.monthlyRatePctMin + '–' + bank.referenceTerms.monthlyRatePctMax + '%')}</div></div>
-          <div><div class="bank-info-item-label">Урьдчилгаа · Zary.mn</div><div class="bank-info-item-value">${esc(bank.referenceTerms.downMinPct + '%')}</div></div>
-          <div><div class="bank-info-item-label">Хугацаа · Zary.mn</div><div class="bank-info-item-value">${esc(bank.referenceTerms.maxTermMonths + ' сар хүртэл')}</div></div>
+          <div><div class="bank-info-item-label">Сарын хүү · жишиг</div><div class="bank-info-item-value">${esc(bank.referenceTerms.monthlyRatePctMin + '–' + bank.referenceTerms.monthlyRatePctMax + '%')}</div></div>
+          <div><div class="bank-info-item-label">Урьдчилгаа · жишиг</div><div class="bank-info-item-value">${esc(bank.referenceTerms.downMinPct + '%')}</div></div>
+          <div><div class="bank-info-item-label">Хугацаа · жишиг</div><div class="bank-info-item-value">${esc(bank.referenceTerms.maxTermMonths + ' сар хүртэл')}</div></div>
           <div><div class="bank-info-item-label">Албан тариф</div><div class="bank-info-item-value">Баталгаажаагүй</div></div>
         </div>` : ''}
         <div class="bank-info-status">${esc(st.label)}${bank.referenceTerms ? ' ' + esc(bank.referenceTerms.linkNote) : (bank.rateVariable ? ' Хүү нь 5 жил тутам өөрчлөгдөнө.' : '')}</div>
@@ -508,7 +508,7 @@
       setRowVisible('totalPayRow', false);
       breakdownWrap.style.display = 'none';
       summaryRows.style.display = '';
-      explainEl.innerHTML = `<div class="calc-explain-step"><span class="calc-explain-num">1</span><span><strong>${fmt(ev.financed)}₮</strong>-г ${ev.usedTermY * 12} сараар, сарын ${pctText(ev.rate.monthlyMin * 100)}–${pctText(ev.rate.monthlyMax * 100)} хүүгээр (Zary.mn) тооцсон урьдчилсан муж. Албан тариф биш; банкнаас бодит нөхцөлөө лавлана уу.</span></div>`;
+      explainEl.innerHTML = `<div class="calc-explain-step"><span class="calc-explain-num">1</span><span><strong>${fmt(ev.financed)}₮</strong>-г ${ev.usedTermY * 12} сараар, сарын ${pctText(ev.rate.monthlyMin * 100)}–${pctText(ev.rate.monthlyMax * 100)} хүүгээр тооцсон урьдчилсан муж. Албан тариф биш; банкнаас бодит нөхцөлөө лавлана уу.</span></div>`;
       clearEarlyPayoff('Урьдчилсан тооцоо тул хугацаанаас өмнө төлөх хэмнэлтийг тооцохгүй.', '—', '—');
       return;
     }
@@ -605,7 +605,7 @@
             <div><div class="bc-bank">${esc(b.name)}</div><div class="bc-product">${esc(b.productName)}</div><div class="bc-type${b.productType ? '' : ' is-unverified'}">${esc(productTypeLabel(b))}</div>${productTypeSourceNote(b) ? `<div class="bc-why">${b.productTypeSource ? `<a href="${esc(b.productTypeSource)}" target="_blank" rel="noopener">${esc(productTypeSourceNote(b))}</a>` : esc(productTypeSourceNote(b))}</div>` : ''}</div></div>
           <dl class="bc-rows">
             <div><dt>Урьдчилгаа</dt><dd class="${ev.requiredDown == null ? '' : ev.shortfall > 0 ? 'neg' : 'pos'}">${esc(downRequirementText(ev))}<span class="bc-why">${esc(b.downPaymentText)}</span></dd></div>
-            <div><dt>Жилийн хүү</dt><dd>${b.verified ? esc(b.annualRateText) : (b.referenceTerms ? `Албан тариф баталгаажаагүй<span class="bc-why">Zary.mn: сарын ${esc(b.referenceTerms.monthlyRatePctMin + '–' + b.referenceTerms.monthlyRatePctMax)}% · урьдчилгаа ${esc(b.referenceTerms.downMinPct)}% · ${esc(b.referenceTerms.maxTermMonths)} сар хүртэл</span>` : 'Албан хүү тодорхойгүй')}</dd></div>
+            <div><dt>Жилийн хүү</dt><dd>${b.verified ? esc(b.annualRateText) : (b.referenceTerms ? `Албан тариф баталгаажаагүй<span class="bc-why">Жишиг сарын ${esc(b.referenceTerms.monthlyRatePctMin + '–' + b.referenceTerms.monthlyRatePctMax)}% · урьдчилгаа ${esc(b.referenceTerms.downMinPct)}% · ${esc(b.referenceTerms.maxTermMonths)} сар хүртэл</span>` : 'Албан хүү тодорхойгүй')}</dd></div>
             <div><dt>${ev.variable ? 'Эхний үеийн сарын төлбөр' : 'Сарын төлбөр'} (${ev.usedTermY} жил)</dt><dd>${pay(ev)}${ev.termNote ? `<span class="bc-why">${esc(ev.termNote)}</span>` : ''}${ev.capGap ? `<span class="bc-why">Хөтөлбөрийн дээд хэмжээ ${fmt(ev.capT)} ₮ — ${fmt(ev.capGap)} ₮-г өөр эх үүсвэрээс.</span>` : ''}${needsUserRate ? manualRateFieldHtml(b, i, 'bcRate_' + i) : ''}</dd></div>
             <div><dt>Шимтгэл</dt><dd>${esc(b.feeText)}</dd></div>
             <div><dt>Эх сурвалж</dt><dd><a href="${esc(b.sourceUrl)}" target="_blank" rel="noopener">Албан ёсны хуудас →</a><span class="bc-why">${esc(ev.status.label)}</span></dd></div>
