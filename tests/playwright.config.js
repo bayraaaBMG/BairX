@@ -10,7 +10,8 @@ module.exports = defineConfig({
   workers: 1,
   retries: 0,
   reporter: [['list'], ['json', { outputFile: 'e2e-results/results.json' }]],
-  outputDir: 'e2e-results/artifacts',
+  // PW_OUTPUT_DIR lets a local run keep traces outside a synced folder (OneDrive locks them: EBUSY).
+  outputDir: process.env.PW_OUTPUT_DIR || 'e2e-results/artifacts',
   use: {
     baseURL: 'http://127.0.0.1:5055',
     trace: 'retain-on-failure',

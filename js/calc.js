@@ -50,8 +50,7 @@
       return { key: 'verified', short: 'Шалгасан: ' + b.checkedAt, label: 'Албан эх сурвалжаас ' + b.checkedAt + '-нд шалгасан' + re };
     }
     if (b.rateNotPublished && b.checkedAt) return { key: 'no_rate', short: 'Хүү нийтлэгдээгүй · ' + b.checkedAt, label: 'Эх сурвалжийг ' + b.checkedAt + '-нд шалгасан боловч хүү нийтлэгдээгүй' };
-    const when = b.sourceCheckedAt ? ' (' + b.sourceCheckedAt + ')' : '';
-    return { key: 'unconfirmed', short: 'Нөхцөлийг баталгаажуулж чадсангүй', label: 'Нөхцөлийг баталгаажуулж чадсангүй' + when + (b.sourceNote ? ': ' + b.sourceNote : '') };
+    return { key: 'unconfirmed', short: 'Нөхцөлийг баталгаажуулж чадсангүй', label: 'Албан хүүг баталгаажуулж чадаагүй тул банкнаас санал болгосон хүүгээ оруулж тооцно уу.' };
   }
   function bankCheckedText(b) { return bankStatus(b).short; }
   function bankRateShort(b) { return b.verified && b.annualRateText ? b.annualRateText.split('(')[0].trim() : 'Албан хүү тодорхойгүй'; }
@@ -199,7 +198,7 @@
     const el = document.getElementById('bankTabs');
     if (!el) return;
     el.innerHTML = banks.map((b, i) => `
-      <button type="button" class="bank-tab${i === currentBankIdx ? ' active' : ''}" data-idx="${i}" onclick="selectBank(${i})">
+      <button type="button" class="bank-tab${i === currentBankIdx ? ' active' : ''}" data-idx="${i}" onclick="selectBank(${i}, true)">
         <div class="bank-logo" style="width:24px;height:24px;font-size:10px;background:${b.color};${b.dark ? 'color:#0A1628;' : ''}">${esc(b.short)}</div>
         <span class="bank-tab-text"><span class="bank-tab-name">${esc(b.name)}</span>
         <span class="bank-tab-rate">${esc(bankRateShort(b))} · ${esc(bankCheckedText(b))}</span></span>
@@ -225,6 +224,17 @@
       return;
     }
     const st = bankStatus(bank);
+    if (!bank.verified) {
+      el.innerHTML = `
+        <div class="bank-info-head">
+          <div class="bank-logo" style="background:${bank.color};${bank.dark ? 'color:#0A1628;' : ''}">${esc(bank.short)}</div>
+          <div style="flex:1;min-width:0;"><div class="bank-info-name">${esc(bank.name)}</div><div class="bank-info-product">${esc(bank.productName)}</div></div>
+          <span class="bank-info-unverified">${esc(st.short)}</span>
+        </div>
+        <div class="bank-info-status">${esc(st.label)}${bank.rateVariable ? ' Хүү нь 5 жил тутам өөрчлөгдөнө.' : ''}</div>
+        <a class="bank-info-source" href="${esc(bank.sourceUrl)}" target="_blank" rel="noopener">Банкны албан ёсны хуудас →</a>`;
+      return;
+    }
     const badge = st.key === 'verified'
       ? `<span class="bank-info-verified">✓ ${esc(st.short)}</span>`
       : `<span class="bank-info-unverified">${esc(st.short)}</span>`;
@@ -254,13 +264,13 @@
   function manualRateFieldHtml(b, idx, id) {
     const v = getUserRate(b);
     return `<label class="manual-rate">
-      <span class="manual-rate-label">Банкнаас авсан жилийн хүүгээ оруулж тооцох</span>
+      <span class="manual-rate-label">${esc(b.name)}наас танд санал болгосон жилийн хүү (%)</span>
       <span class="manual-rate-input-wrap"><input type="text" inputmode="decimal" id="${id}" class="form-input manual-rate-input" value="${v != null ? esc(String(v)) : ''}" placeholder="жнь 18.5" aria-label="${esc(b.name)}: банкнаас авсан жилийн хүү, хувиар" oninput="setUserRate(${idx}, this.value)"><span class="manual-rate-suffix">%</span></span>
       <span class="manual-rate-help">Зөвхөн ${esc(b.name)}-ны энэ бүтээгдэхүүнд, зөвхөн энэ хуудсанд хэрэглэнэ. Албан мэдээлэл биш.</span>
     </label>`;
   }
 
-  function selectBank(idx) {
+  function selectBank(idx, fromUser) {
     currentBankIdx = idx;
     document.querySelectorAll('.bank-tab').forEach(t => t.classList.toggle('active', parseInt(t.dataset.idx, 10) === idx));
 
@@ -269,6 +279,8 @@
     const rateUnverifiedNotice = document.getElementById('rateUnverifiedNotice');
 
     if (idx === -1) {
+      const heroEntryCash = document.getElementById('heroRateEntry');
+      if (heroEntryCash) heroEntryCash.innerHTML = '';
       currentRate = 0;
       currentRateSource = null;
       currentLoanName = 'Бэлэн мөнгөөр';
@@ -299,14 +311,21 @@
     } else {
       currentRate = null;
       rateRow.style.display = 'none';
-      rateUnverifiedNotice.style.display = 'block';
-      rateUnverifiedNotice.innerHTML = `<div class="rate-unverified-text">${esc(bank.name)}: ${esc(bankStatus(bank).label)}. <a href="${esc(bank.sourceUrl)}" target="_blank" rel="noopener" style="color:var(--primary);">Банкны хуудас руу очих →</a></div>${manualRateFieldHtml(bank, idx, 'manualRateInput')}`;
+      rateUnverifiedNotice.style.display = 'none';
+      rateUnverifiedNotice.innerHTML = '';
     }
+    // Rate entry sits directly under the monthly payment, where its result appears.
+    const heroEntry = document.getElementById('heroRateEntry');
+    if (heroEntry) heroEntry.innerHTML = rateRange ? '' : manualRateFieldHtml(bank, idx, 'manualRateInput');
 
     // The buyer's down payment and desired term are THEIR inputs — a bank switch never
     // rewrites them. Bank limits are shown as notices in calculate() instead.
     renderBankInfoCard(bank);
     calculate();
+    if (fromUser && !rateRange && window.matchMedia && window.matchMedia('(max-width: 900px)').matches) {
+      const f = document.getElementById('manualRateInput');
+      if (f) f.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
   }
 
   // ===== PROPERTY PRICE — ₮-denominated input kept in sync with the сая-₮ range slider.
@@ -434,12 +453,12 @@
     if (currentRate === null) {
       // No official rate and the buyer has not typed one — never fabricate a payment.
       if (heroLabel) heroLabel.textContent = 'Сарын төлбөр';
-      if (rateNote) rateNote.textContent = '';
-      clearEarlyPayoff('Хүү тодорхойгүй тул хугацаанаас өмнө төлөх хэмнэлтийг тооцохгүй.', '—', '—');
-      document.getElementById('monthlyAmt').textContent = 'Тодорхойгүй';
+      if (rateNote) { rateNote.textContent = 'Доорх талбарт хүүгээ оруулбал сарын төлбөр энд гарна.'; rateNote.className = 'monthly-rate-note'; }
+      clearEarlyPayoff('Хүү оруулаагүй тул хугацаанаас өмнө төлөх хэмнэлтийг тооцохгүй.', '—', '—');
+      document.getElementById('monthlyAmt').textContent = '—';
       breakdownWrap.style.display = 'none';
       summaryRows.style.display = 'none';
-      explainEl.innerHTML = `<div class="calc-explain-step"><span>${esc(bankStatus(bank).label)}. Банкнаас авсан жилийн хүүгээ дээрх талбарт оруулбал сарын төлбөрийг тооцно.</span></div>`;
+      explainEl.innerHTML = '';
       return;
     }
 

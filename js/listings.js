@@ -1,6 +1,13 @@
 ﻿  // ===== RENDER LISTINGS =====
   function renderListings(items) {
     const grid = document.getElementById('listingsGrid');
+    const anyActive = listings.some(l => !l._inactive);
+    if (items.length === 0 && (!anyActive || listingsLoadState !== 'ready')) {
+      // Nothing in the catalogue yet (or still loading / failed) — say that, not "no match".
+      grid.innerHTML = homeEmptyStateHtml();
+      if (typeof updateFilterCount === 'function') updateFilterCount(0);
+      return;
+    }
     if (items.length === 0) {
       grid.innerHTML = `<div style="grid-column:1/-1;text-align:center;padding:72px 24px;color:var(--ink-3);">
         <svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.2" style="margin-bottom:18px;opacity:0.3;"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.35-4.35"/></svg>

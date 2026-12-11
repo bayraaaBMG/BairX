@@ -16,7 +16,7 @@ fs.mkdirSync(SHOTS, { recursive: true });
 const PROD_HOSTS = /(^|\.)(firestore|identitytoolkit|securetoken|firebasestorage|firebaseinstallations|fcmregistrations)\.googleapis\.com$|cloudfunctions\.net$/;
 const PROD_FIREBASE = (url) => { try { return PROD_HOSTS.test(new URL(String(url)).hostname); } catch (e) { return false; } };
 // Third-party resources that may legitimately fail offline / be rate-limited; reported, not fatal.
-const EXTERNAL_SOFT = /apis\.google\.com|images\.unsplash\.com|(tile|www)\.openstreetmap\.org|overpass-api|fonts\.(googleapis|gstatic)\.com|unpkg\.com/;
+const EXTERNAL_SOFT = /apis\.google\.com|images\.unsplash\.com|(tile|www)\.openstreetmap\.org|overpass-api|fonts\.(googleapis|gstatic)\.com|unpkg\.com|www\.google\.com\/images\/cleardot\.gif/;
 
 test.beforeEach(async ({ page }, info) => {
   const problems = { console: [], pageerror: [], prod: [], http: [], soft: [] };
@@ -704,7 +704,8 @@ test('36. Loan calc: Голомт → ХААН (хүү тодорхойгүй) �
   expect(khan, 'ХААН банк (хүү тодорхойгүй) banks.json-д байх ёстой').toBeGreaterThanOrEqual(0);
   // ХААН: rate unknown → the previous bank's savings must be gone.
   await page.evaluate((i) => selectBank(i), khan);
-  await expect(page.locator('#monthlyAmt')).toHaveText('Тодорхойгүй');
+  await expect(page.locator('#monthlyAmt')).toHaveText('—');
+  await expect(page.locator('#heroRateEntry .manual-rate-input')).toBeVisible();
   await expect(page.locator('#savedInterest')).toHaveText('—');
   await expect(page.locator('#savedTime')).toHaveText('—');
   // Бэлэн мөнгө: only the amount paid up front; every loan element hidden.
@@ -787,7 +788,7 @@ test('38. Bank comparison: 195 сая / 60 сая, shortfall (40% demo), exact m
   for (const b of data.banks.filter((x) => !x.verified)) {
     const c = page.locator('#bankCompare .bc-card', { hasText: b.name });
     await expect(c.locator('.bc-empty')).toHaveText('—');
-    await expect(c).toContainText('Нөхцөлийг баталгаажуулж чадсангүй');
+    await expect(c).toContainText('Албан хүүг баталгаажуулж чадаагүй');
     await expect(c.locator('.manual-rate-input')).toHaveValue('');
   }
   await expect(page.locator('#bankCompare .bc-type', { hasText: 'Хөнгөлөлттэй ипотек (6%)' }).first()).toBeVisible();
@@ -850,9 +851,9 @@ test('39. Listings: pill counts, result label and visible cards agree (category,
   expect(kh).toBeLessThan(all);
   await page.evaluate(() => resetFilters());
   expect(await agree('all')).toBe(all);
-  // The production case: a demo listing hidden by an admin after the first render.
+  // A listing that disappears after the first render (e.g. hidden by an admin): counts follow.
   await page.evaluate(() => {
-    const i = listings.findIndex((l) => l.isDemo);
+    const i = listings.findIndex((l) => l.firestoreId);
     listings.splice(i, 1);
     renderListings(getFilteredListings());
   });
@@ -895,10 +896,15 @@ test('40. 400 сая / 120 сая / 240 сар: official-rate banks compute dire
   await expect(page.locator('#manualRateInput')).toHaveCount(0);
 
   // 4) ХААН: official conditions could not be confirmed → empty field, no payment until typed.
-  await page.evaluate((i) => selectBank(i), khan);
-  await expect(page.locator('#monthlyAmt')).toHaveText('Тодорхойгүй');
-  await expect(page.locator('#manualRateInput')).toHaveValue('');
-  await expect(page.locator('#rateUnverifiedNotice')).toContainText('Нөхцөлийг баталгаажуулж чадсангүй');
+  // Picked the way a visitor does it — a tab click — so the mobile scroll-to-field runs.
+  await page.locator(`#bankTabs .bank-tab[data-idx="${khan}"]`).click();
+  await expect(page.locator('#monthlyAmt')).toHaveText('—');
+  await expect(page.locator('#heroRateEntry #manualRateInput')).toHaveValue('');
+  await expect(page.locator('#heroRateEntry .manual-rate-label')).toHaveText('Хаан Банкнаас танд санал болгосон жилийн хүү (%)');
+  await expect(page.locator('#manualRateInput')).toBeInViewport();
+  await expect(page.locator('#bankInfoCard')).toContainText('Нөхцөлийг баталгаажуулж чадсангүй');
+  expect((await page.locator('#bankInfoCard').innerText()).match(/Тодорхойгүй/g) || []).toHaveLength(0);
+  expect(await page.locator('#bankInfoCard').innerText()).not.toMatch(/captcha|404|Хуудас олдсонгүй/i);
   await expect(page.locator('#downReqNotice')).toContainText('Доод урьдчилгаа баталгаажаагүй');
   await page.fill('#manualRateInput', '18');
   const k18 = fmtN(pmt(280e6, 18, 240)) + ' ₮';
@@ -936,10 +942,46 @@ test('40. 400 сая / 120 сая / 240 сар: official-rate banks compute dire
   // Clearing the rate empties the result again.
   await kCard.locator('.manual-rate-input').fill('');
   await expect(kCard.locator('.bc-empty')).toHaveText('—');
-  await expect(page.locator('#monthlyAmt')).toHaveText('Тодорхойгүй');
+  await expect(page.locator('#monthlyAmt')).toHaveText('—');
 
   // Cash mode hides every loan field, including the rate field.
   await page.evaluate(() => selectBank(-1));
   await expect(page.locator('#monthlyAmt')).toHaveText('400,000,000 ₮');
-  for (const id of ['downRow', 'termRow', 'rateRow', 'rateUnverifiedNotice', 'summaryRows', 'earlyPayoffPanel']) await expect(page.locator('#' + id)).toBeHidden();
+  for (const id of ['downRow', 'termRow', 'rateRow', 'rateUnverifiedNotice', 'heroRateEntry', 'summaryRows', 'earlyPayoffPanel']) await expect(page.locator('#' + id)).toBeHidden();
+});
+
+test('41. No demo content on the public site; empty / loading / error states are distinct', async ({ page }) => {
+  // Real data only: every listing in memory comes from Firestore (or the visitor's own submission).
+  await page.evaluate(() => showPage('listings'));
+  await page.waitForFunction(() => listingsLoadState === 'ready' && listings.length > 0);
+  expect(await page.evaluate(() => listings.filter((l) => l.isDemo || !(l.firestoreId || l.userSubmitted)).length)).toBe(0);
+  expect(await page.evaluate(() => Object.keys(sellerData).every((id) => listings.some((l) => String(l.id) === id)))).toBe(true);
+  for (const where of ['home', 'listings', 'rent', 'feed']) {
+    await page.evaluate((w) => showPage(w), where);
+    await expect(page.locator('.badge.demo:visible')).toHaveCount(0);
+    expect(await page.locator('body').innerText(), where).not.toMatch(/Жишээ зар|Demo зар|Туршилтын хувилбар|demo горимд/);
+  }
+  await expect(page.locator('#betaBar')).toHaveCount(0);
+  await page.evaluate(() => showPage('feed'));
+  await expect(page.locator('#feedPosts')).toContainText('Одоогоор пост байхгүй');
+  await expect(page.locator('.promoted-card')).toHaveCount(0);
+
+  // An empty catalogue reads "Одоогоор зар байхгүй" on every listing surface — and nothing
+  // ever refills it with sample cards.
+  await page.evaluate(() => {
+    listings.length = 0; listingsLoadState = 'ready';
+    renderHomeListings(); renderFeaturedListings(); renderListings(getFilteredListings()); renderRentListings(); updateCatPillCounts();
+  });
+  for (const grid of ['#homeListingsGrid', '#homeFeaturedGrid', '#listingsGrid', '#rentGrid']) {
+    await expect(page.locator(grid)).toContainText('Одоогоор зар байхгүй');
+    await expect(page.locator(grid + ' .listing-card')).toHaveCount(0);
+  }
+  await expect(page.locator('#cnt-all')).toHaveText('0');
+  // Still loading is not "0 listings"; a failed load says so and offers a retry.
+  await page.evaluate(() => { listingsLoadState = 'loading'; renderHomeListings(); renderListings(getFilteredListings()); });
+  await expect(page.locator('#homeListingsGrid')).toContainText('Зар ачаалж байна');
+  await expect(page.locator('#homeListingsGrid')).not.toContainText('Одоогоор зар байхгүй');
+  await page.evaluate(() => { showPage('listings'); listingsLoadState = 'error'; renderListings(getFilteredListings()); });
+  await expect(page.locator('#listingsGrid')).toContainText('Зар ачаалахад алдаа гарлаа');
+  await expect(page.locator('#listingsGrid button', { hasText: 'Дахин оролдох' })).toBeVisible();
 });

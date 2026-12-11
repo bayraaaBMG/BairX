@@ -1,46 +1,7 @@
 ﻿  // ===== SOCIAL FEED =====
-  const feedPosts = [
-    {
-      id: 'p1', type: 'new',
-      author: 'Болор Эстэйт', role: 'agent', avatar: 'Б', avatarColor: '#1E5BFF',
-      time: '15 минутын өмнө', verified: true,
-      text: 'Зайсанд шинэ зар орууллаа. Хүннү 2222 хороололд, өмнө зүгтээ задгай, наран гэрэлтэй. Засвар шинэхэн. Сонирхвол шууд холбогдоорой! #Зайсан #2өрөө',
-      property: { id: 1, img: 'https://images.unsplash.com/photo-1560448204-e02f11c3d0e2?w=600&q=80', price: '412 сая ₮', title: 'Зайсан, Хүннү 2222, 2 өрөө', meta: '78 м² · 2 өрөө · 8/16 давхар' },
-      likes: 34, comments: 8, shares: 3, liked: false
-    },
-    {
-      id: 'p2', type: 'price',
-      author: 'Мөнхбат (эзэн)', role: 'owner', avatar: 'М', avatarColor: '#00D4AA',
-      time: '1 цагийн өмнө', verified: true,
-      text: 'Үнээ бууруулсан шүү! Яармаг дахь хаусаа 980 саяас 920 сая болголоо. Шуурхай зарах шаардлагатай болсон. Ярилцаж болно.',
-      property: { id: 3, img: 'https://images.unsplash.com/photo-1564013799919-ab600027ffc6?w=600&q=80', price: '920 сая ₮', title: 'Яармаг, тусгай хаус', meta: '240 м² · 5 өрөө · 0.07 га' },
-      likes: 56, comments: 23, shares: 12, liked: true, priceDropBadge: true
-    },
-    {
-      id: 'p3', type: 'question',
-      author: 'Сараа', role: 'owner', avatar: 'С', avatarColor: '#7B2CBF',
-      time: '3 цагийн өмнө', verified: false,
-      text: 'Хан-Уул дүүрэгт 2 өрөө байр авах гэж байна. 300-350 сая ₮ төсөвтэй. Аль хороолол хамгийн зөв вэ? Зайсан үнэтэй санагдаад байна. Туршлагатай хүмүүс зөвлөөч.',
-      images: [],
-      likes: 18, comments: 31, shares: 1, liked: false
-    },
-    {
-      id: 'p4', type: 'new',
-      author: 'МАК Констракшн', role: 'company', avatar: 'МАК', avatarColor: '#FFB81C',
-      time: '5 цагийн өмнө', verified: true,
-      text: 'Шинэ төслөө танилцуулж байна! Чингэлтэй дүүрэгт 16 давхар орон сууцны цогцолбор. 2025 онд ашиглалтад орно. Урьдчилгаа 30%, үлдсэнийг барилгын явцад. Захиалга авч эхэллээ.',
-      images: ['https://images.unsplash.com/photo-1545324418-cc1a3fa10c00?w=600&q=80', 'https://images.unsplash.com/photo-1502672260266-1c1ef2d93688?w=400&q=80', 'https://images.unsplash.com/photo-1497366216548-37526070297c?w=400&q=80'],
-      likes: 127, comments: 45, shares: 34, liked: false
-    },
-    {
-      id: 'p5', type: 'price',
-      author: 'BairX Зах зээл', role: 'company', avatar: 'BX', avatarColor: '#0A1628',
-      time: '8 цагийн өмнө', verified: true,
-      text: 'Долоо хоногийн тойм: үл хөдлөх хөрөнгийн үнэ дүүрэг, байршил, эрэлтээс шалтгаалан ялгаатай хэлбэлзсээр байна. Тодорхой байрны одоогийн үнийг харьцуулж үзэхийг хүсвэл холбогдох зарын "Үнийн өөрчлөлтийн талаар" хэсгээс үзнэ үү.',
-      images: [],
-      likes: 89, comments: 12, shares: 28, liked: false, isMarketReport: true
-    }
-  ];
+  // The scripted sample posts (invented agents, prices, likes) were removed. Posts written
+  // here only live in this browser tab — they are not published or saved anywhere.
+  const feedPosts = [];
 
   let currentFeedFilter = 'all';
 
@@ -54,7 +15,7 @@
     else if (currentFeedFilter === 'saved') posts = posts.filter(p => p.liked);
 
     if (posts.length === 0) {
-      container.innerHTML = '<div style="text-align:center; padding:60px; color:var(--ink-3); background:white; border-radius:16px; border:1px solid var(--line);">Энэ ангилалд пост алга байна</div>';
+      container.innerHTML = '<div style="text-align:center; padding:60px; color:var(--ink-3); background:white; border-radius:16px; border:1px solid var(--line);">Одоогоор пост байхгүй</div>';
       return;
     }
 

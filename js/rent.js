@@ -79,6 +79,12 @@
       const n = rentActiveFilterCount();
       mfCount.textContent = n > 0 ? ` (${n})` : '';
     }
+    // No rentals in the catalogue at all (or still loading / failed) — not "no match".
+    const anyRent = listings.some(l => !l._inactive && l.cat === 'rent');
+    if (items.length === 0 && (!anyRent || listingsLoadState !== 'ready')) {
+      grid.innerHTML = homeEmptyStateHtml();
+      return;
+    }
     if (items.length === 0) {
       grid.innerHTML = `<div style="grid-column:1/-1;text-align:center;padding:60px 24px;color:var(--ink-3);">
         <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.2" style="margin-bottom:14px;opacity:0.3;"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.35-4.35"/></svg>

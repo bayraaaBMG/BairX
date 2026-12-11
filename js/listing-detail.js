@@ -371,7 +371,6 @@
 
       <div class="ld-header">
         ${ldBreadcrumbHtml(l, districtLabel)}
-        ${!l.userSubmitted ? '<span class="badge demo" style="position:static;display:inline-block;margin-bottom:8px;">Жишээ зар</span>' : ''}
         <h1 class="ld-title">${esc(l.title)}</h1>
         <div class="ld-header-meta">
           ${l._createdAtMs ? `<span>Нийтэлсэн: ${new Date(l._createdAtMs).toLocaleDateString('mn-MN')}</span><span class="ld-meta-dot">·</span>` : ''}

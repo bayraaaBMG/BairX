@@ -24,12 +24,7 @@
 </head>
 <body>
 
-<!-- ============ BETA BAR ============ -->
-<div id="betaBar" style="background:#1E5BFF;color:#fff;font-family:'Manrope',sans-serif;font-size:13px;font-weight:500;text-align:center;padding:8px 16px;display:flex;align-items:center;justify-content:center;gap:10px;position:relative;z-index:200;">
-  <span style="background:rgba(255,255,255,0.2);border-radius:4px;padding:2px 8px;font-size:11px;font-weight:700;letter-spacing:.5px;">BETA</span>
-  <span>Туршилтын хувилбар — дата болон нөхцөлүүд demo горимд байна</span>
-  <button onclick="document.getElementById('betaBar').style.display='none'" style="background:none;border:none;color:rgba(255,255,255,0.7);cursor:pointer;font-size:16px;line-height:1;padding:0;position:absolute;right:16px;" aria-label="Хаах">✕</button>
-</div>
+<!-- BETA bar removed: the public site no longer labels itself demo. -->
 
 <!-- ============ EMAIL VERIFY BANNER ============ -->
 <div id="emailVerifyBanner" style="display:none; background:#FFF8E1; border-bottom:1px solid #FFD54F; color:#7B5E00; font-family:'Manrope',sans-serif; font-size:13px; font-weight:500; padding:9px 20px; display:none; align-items:center; justify-content:center; gap:12px; position:relative; z-index:199;">
@@ -778,7 +773,6 @@
         <button class="feed-nav-item" data-feed="following">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg>
           Дагаж буй
-          <span class="feed-nav-count">5</span>
         </button>
         <button class="feed-nav-item" data-feed="price">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 1v22M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
@@ -793,11 +787,6 @@
           Хадгалсан
         </button>
 
-        <div style="margin-top:16px; padding:16px; background:var(--primary-soft); border-radius:14px;">
-          <div style="font-weight:700; font-size:13px; color:var(--primary-deep); margin-bottom:6px;">Дагасан хайлт</div>
-          <div style="font-size:12px; color:var(--ink-2); line-height:1.5; margin-bottom:10px;">Зайсан, 2 өрөө, 300-450 сая ₮</div>
-          <button class="btn btn-blue" style="width:100%; justify-content:center; font-size:12px; padding:8px;" onclick="scrollToSection('listings'); showToast('Хайлтаа доорх шүүлтүүрээс тохируулна уу')">Тохируулах</button>
-        </div>
       </div>
 
       <!-- Center feed -->
@@ -855,23 +844,6 @@
           </div>
         </div>
 
-        <div class="feed-widget">
-          <div class="feed-widget-title">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#FFB020" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
-            Онцлох зар
-          </div>
-          <div class="promoted-card" onclick="openListing(4)">
-            <span class="promoted-label">Сурталчилгаа</span>
-            <span class="badge demo" style="top:10px; left:auto; right:10px;">Жишээ зар</span>
-            <div class="promoted-img">
-              <img src="https://images.unsplash.com/photo-1502672260266-1c1ef2d93688?w=400&q=80" alt="" />
-            </div>
-            <div class="promoted-body">
-              <div class="promoted-price">248 сая ₮</div>
-              <div class="promoted-title">Чингэлтэй, шинэ барилга 2 өрөө</div>
-            </div>
-          </div>
-        </div>
       </div>
     </div>
   </div>
@@ -1738,6 +1710,7 @@
           <div class="monthly-hero-label"><span id="monthlyHeroLabel">Сарын төлбөр</span> · <span id="monthlyBankName">—</span></div>
           <div class="monthly-hero-amount" id="monthlyAmt">—</div>
           <div class="monthly-rate-note" id="monthlyRateNote" aria-live="polite"></div>
+          <div class="hero-rate-entry" id="heroRateEntry"></div>
         </div>
 
         <div class="breakdown-bar-wrap" id="breakdownWrap">

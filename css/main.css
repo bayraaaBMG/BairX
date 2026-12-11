@@ -4073,3 +4073,13 @@
   .rate-unverified-text { line-height: 1.5; }
   .bc-amount { font-size: 15px; }
   .bank-info-tiers { font-size: 12px; font-weight: 600; }
+
+  /* Rate entry right under the monthly payment (banks whose official rate is unconfirmed) */
+  .hero-rate-entry:empty { display: none; }
+  .hero-rate-entry { margin-top: 12px; padding: 12px 14px; border-radius: 12px; background: #FFF7E6; border: 1px solid #F5C26B; }
+  .hero-rate-entry .manual-rate { margin-top: 0; }
+  .hero-rate-entry .manual-rate-label { font-size: 13.5px; color: var(--ink); }
+  .hero-rate-entry .manual-rate-input-wrap { max-width: 220px; }
+  .hero-rate-entry .manual-rate-input { font-size: 18px; }
+  .listings-state.is-loading .home-empty-title { color: var(--ink-3); }
+  .listings-state.is-error { border-color: rgba(229,57,53,.35); }

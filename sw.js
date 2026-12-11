@@ -1,4 +1,4 @@
-const CACHE = 'bairx-v6';
+const CACHE = 'bairx-v7';
 const OFFLINE_PAGE = '/';
 
 const PRECACHE = [

@@ -9,14 +9,6 @@
         <h4>Бидний эрхэм зорилго</h4>
         <p>Монголын иргэн бүр зөв шийдвэр гаргаж, өөрийн орон сууцтай болохын тулд шаардлагатай бүх мэдээллийг нэг дороос авч чадахаар зохион байгуулах. Үл хөдлөх, банк санхүүгийн тооцоолол, үнийн дүн шинжилгээг нэг дор үзүүлдэг платформ.</p>
 
-        <h4>Beta хувилбарын байдал</h4>
-        <div class="info-stats">
-          <div class="info-stat"><div class="info-stat-num">20+</div><div class="info-stat-label">Demo зар</div></div>
-          <div class="info-stat"><div class="info-stat-num">8</div><div class="info-stat-label">Банкны тооцоолуур</div></div>
-          <div class="info-stat"><div class="info-stat-num">2026</div><div class="info-stat-label">Үүсгэн байгуулсан</div></div>
-          <div class="info-stat"><div class="info-stat-num" style="font-size:16px;">Beta</div><div class="info-stat-label">Хөгжлийн шат</div></div>
-        </div>
-
         <h4>Манай үнэт зүйлс</h4>
         <p><strong>Ил тод байдал.</strong> Бид агентын далдалсан төлбөр, хуурамч зар, хэт өндөр үнэлгээтэй тэмцэнэ. Хэрэглэгч өөрөө шийдвэрлэх бүх мэдээллийг нээлттэй авна.</p>
         <p><strong>Иргэдийн талд.</strong> Бид зэрэгцээ хэлбэрээр банктай ч, агенттай ч ажилладаггүй. Зөвхөн хэрэглэгчийн талд зогсож, тэдэнд шийдвэр гаргахад хэрэгтэй бодит мэдээллийг өгнө.</p>

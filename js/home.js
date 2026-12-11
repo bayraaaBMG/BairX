@@ -14,7 +14,6 @@
         <div class="listing-img">
           <img src="${esc(cardThumbUrl(l.img))}" alt="${esc(l.title)}" loading="lazy" decoding="async" width="480" height="360" onerror="this.style.display='none'; this.parentElement.style.background='linear-gradient(135deg, #1B2D4F, #1E5BFF)';"/>
           <div class="listing-badges">
-            ${!l.userSubmitted ? '<span class="badge demo">Жишээ зар</span>' : ''}
             ${l.badges.includes('vip') ? '<span class="badge vip">⭐ VIP</span>' : (l.badges.includes('hot') ? '<span class="badge hot">Эрэлттэй</span>' : '')}
             ${l.badges.includes('new') || l.badges.includes('user') ? '<span class="badge new">Шинэ</span>' : ''}
             ${fullFeatures && sellerData[l.id]?.type === 'Агент' ? '<span class="badge agent">Агент</span>' : ''}
@@ -107,12 +106,26 @@
     grid.innerHTML = featured.length ? featured.map(l => listingCardHtml(l)).join('') : homeEmptyStateHtml();
   }
 
-  // Shown only when there is truly nothing to render (no real listings AND every demo
-  // listing hidden by an admin) — the home page never falls back to a bare "0".
+  // One empty/loading/error block for every listing grid. "Одоогоор зар байхгүй" is only
+  // shown once the catalogue has actually answered — never while it is still loading, and
+  // never instead of a load error.
   function homeEmptyStateHtml() {
-    return `<div class="home-empty-state">
-      <div class="home-empty-title">Удахгүй зар нэмэгдэнэ</div>
-      <div class="home-empty-sub">Шинэ зарууд шалгагдаж байна. Өөрийн байрыг анхны зар болгон байршуулаарай.</div>
+    const st = typeof listingsLoadState === 'string' ? listingsLoadState : 'ready';
+    if (st === 'loading') {
+      return `<div class="home-empty-state listings-state is-loading" role="status" aria-busy="true">
+        <div class="home-empty-title">Зар ачаалж байна…</div>
+      </div>`;
+    }
+    if (st === 'error') {
+      return `<div class="home-empty-state listings-state is-error" role="alert">
+        <div class="home-empty-title">Зар ачаалахад алдаа гарлаа</div>
+        <div class="home-empty-sub">Интернэт холболтоо шалгаад дахин оролдоно уу.</div>
+        <button class="btn btn-blue" onclick="listingsLoadState='loading'; renderHomeListings(); renderListings(getFilteredListings()); loadPublicListings();">Дахин оролдох</button>
+      </div>`;
+    }
+    return `<div class="home-empty-state listings-state is-empty">
+      <div class="home-empty-title">Одоогоор зар байхгүй</div>
+      <div class="home-empty-sub">Өөрийн байрыг анхны зар болгон байршуулаарай.</div>
       <button class="btn btn-blue" onclick="openAddListing()">Зар нэмэх</button>
     </div>`;
   }

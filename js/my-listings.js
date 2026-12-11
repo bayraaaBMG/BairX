@@ -2187,39 +2187,21 @@
 
   let boostTargetId = null;
 
+  // Paid boosting is not connected to any payment provider. The old flow showed a "Demo горим"
+  // payment and then marked the listing VIP — that is gone: the seller is told plainly instead.
   function openBoostModal(id) {
     const l = listings.find(x => x.id === id);
     if (!l) return;
-    boostTargetId = id;
     document.getElementById('modalContent').innerHTML = `
-      <button class="modal-close" onclick="closeModal()">
+      <button class="modal-close" onclick="closeModal()" aria-label="Хаах">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M18 6 6 18M6 6l12 12"/></svg>
       </button>
-      <div style="padding:32px 28px;">
-        <div style="text-align:center;margin-bottom:24px;">
-          <div style="font-size:36px;margin-bottom:8px;">⚡</div>
-          <h3 style="font-family:'Fraunces',serif;font-size:22px;font-weight:700;margin-bottom:6px;">Зараа дэмжих</h3>
-          <div style="font-size:13px;color:var(--ink-3);">${esc(l.title)}</div>
-        </div>
-        <div style="display:grid;gap:12px;">
-          ${[
-            { icon:'⭐', name:'VIP', price:'15,000 ₮', days: 60, desc:'60 хоног · VIP шошго · Нүүр хуудас, хайлтын үр дүнд эхэнд харагдана', color:'#FFB020' },
-            { icon:'💎', name:'Онцлох', price:'35,000 ₮', days: 90, desc:'90 хоног · VIP шошго · Нүүр хуудас, хайлтын үр дүнд эхэнд харагдана', color:'#009878' }
-          ].map(p => `
-            <div style="border:2px solid var(--line);border-radius:14px;padding:16px 18px;display:flex;align-items:center;gap:14px;cursor:pointer;transition:border-color 0.15s;" onclick="confirmBoost('${p.name}', '${p.price}', ${p.days})">
-              <div style="font-size:28px;">${p.icon}</div>
-              <div style="flex:1;">
-                <div style="font-weight:700;color:${p.color};">${p.name} — ${p.price}</div>
-                <div style="font-size:12px;color:var(--ink-3);margin-top:2px;">${p.desc}</div>
-              </div>
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--ink-3)" stroke-width="2"><path d="M9 18l6-6-6-6"/></svg>
-            </div>
-          `).join('')}
-        </div>
-        <div style="font-size:11.5px; color:var(--ink-3); margin-top:14px; line-height:1.5;">Энэ бол жишээ/demo төлбөрийн урсгал — бодит төлбөрийн систем холбогдоогүй.</div>
-        <button class="btn btn-ghost" style="width:100%;justify-content:center;margin-top:16px;" onclick="closeModal()">Цуцлах</button>
-      </div>
-    `;
+      <div style="padding:32px 28px; text-align:center;">
+        <h3 style="font-family:'Fraunces',serif;font-size:22px;font-weight:700;margin-bottom:8px;">Зараа дэмжих</h3>
+        <div style="font-size:13px;color:var(--ink-3);margin-bottom:16px;">${esc(l.title)}</div>
+        <p style="font-size:14px;color:var(--ink-2);line-height:1.6;">Төлбөртэй дэмжих үйлчилгээ одоогоор идэвхгүй байна. Төлбөр авахгүй, зар таны тохируулсан хэвээр харагдана.</p>
+        <button class="btn btn-blue" style="margin-top:18px;" onclick="closeModal()">Ойлголоо</button>
+      </div>`;
     document.getElementById('modal').classList.add('open');
     document.body.style.overflow = 'hidden';
   }
