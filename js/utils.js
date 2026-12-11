@@ -216,6 +216,8 @@
       // Always land on the root path — a hash page opened from /privacy or /complex/x must
       // not keep that path in the URL (it would re-open the path route on reload).
       if (history.pushState) history.pushState(null, '', '/');
+      // The banks strip may have rendered while hidden (width 0) — re-check its arrows.
+      if (typeof updateBanksArrows === 'function') setTimeout(updateBanksArrows, 0);
     } else {
       const el = document.getElementById(target);
       if (el) {

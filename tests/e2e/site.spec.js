@@ -171,7 +171,8 @@ test('2. Home: no bare "0", banks from banks.json, no placeholder phone', async 
   // Every place that prints the bank count (features card, resources card) shows the data's count.
   const countEls = page.locator('[data-bank-count]');
   await expect(countEls).toHaveText(Array((await countEls.count()) || 1).fill(String(BANKS.length)));
-  await expect(page.locator('#banksRow .bp-checked').first()).toContainText('Шалгасан:');
+  // Home strip shows logo + name only (rates/dates stay in the calculator).
+  await expect(page.locator('#banksRow .bp-rate, #banksRow .bp-checked')).toHaveCount(0);
   const zeros = await page.$$eval('.home-cat-tile-count, #heroMiniStats strong', (els) => els.filter((e) => e.offsetParent && e.textContent.trim() === '0').length);
   expect(zeros).toBe(0);
   await expect(page.locator('#homeListingsGrid .listing-card').first()).toBeVisible();
@@ -746,7 +747,6 @@ test('37. Bank status, dates and count come from banks.json (tab = card = strip)
   expect(await page.locator('#calc').innerText()).not.toContain('хүү нийтлэгдээгүй');
   await page.evaluate(() => showPage('home'));
   await expect(page.locator('#banksRow .bank-pill')).toHaveCount(data.banks.length);
-  await expect(page.locator('[data-bank-updated]')).toContainText(data.updatedAt);
   await expect(page.locator('body')).not.toContainText('бодит цагийн');
 });
 
@@ -1042,4 +1042,59 @@ test('42. ХААН via Zary.mn reference: 160/32/300 → 2,189,936–2,314,970 �
   // The official tariff fields are untouched — the reference lives apart.
   expect(await page.evaluate(() => { const b = banks.find((x) => /Хаан/.test(x.name)); return [b.verified, b.annualRateText, b.downPaymentText]; })).toEqual([false, 'Тодорхойгүй', 'Тодорхойгүй']);
   await shot(page, info, 'khan-zary');
+});
+
+test('43. Home banks strip: one row, logo + name only, swipe on touch / arrows on desktop, official links', async ({ page }, info) => {
+  const data = JSON.parse(fs.readFileSync(path.join(ROOT, 'data', 'banks.json'), 'utf8'));
+  await page.evaluate(() => showPage('home'));
+  const pills = page.locator('#banksRow .bank-pill:not(.skeleton-pill)');
+  await expect(pills).toHaveCount(data.banks.length);
+  // One row — never wraps.
+  const tops = await pills.evaluateAll((els) => [...new Set(els.map((e) => Math.round(e.getBoundingClientRect().top)))]);
+  expect(tops).toHaveLength(1);
+  // Logo + name only; each links to the bank's official page.
+  for (let i = 0; i < data.banks.length; i++) {
+    const p = pills.nth(i);
+    expect((await p.textContent()).replace(/\s+/g, ' ').trim()).toBe(data.banks[i].short + ' ' + data.banks[i].name);
+    await expect(p).toHaveAttribute('href', data.banks[i].sourceUrl);
+    await expect(p).toHaveAttribute('target', '_blank');
+  }
+  const row = page.locator('#banksRow');
+  const m = await row.evaluate((el) => ({ sw: el.scrollWidth, cw: el.clientWidth, ox: getComputedStyle(el).overflowX, touch: matchMedia('(hover: none)').matches }));
+  expect(m.ox).toBe('auto');
+  if (m.sw > m.cw + 2) {
+    if (m.touch) {
+      // Touch: no arrows, the row itself scrolls sideways.
+      await expect(page.locator('#banksNext')).toBeHidden();
+      await row.evaluate((el) => { el.scrollLeft = 200; });
+      expect(await row.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0);
+    } else {
+      // Pointer: arrow buttons scroll the row.
+      await expect(page.locator('#banksNext')).toBeVisible();
+      await expect(page.locator('#banksPrev')).toBeDisabled();
+      await page.click('#banksNext');
+      await expect.poll(() => row.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0);
+      await expect(page.locator('#banksPrev')).toBeEnabled();
+    }
+  } else {
+    await expect(page.locator('#banksNext')).toBeHidden();
+  }
+  // A narrower desktop window: the row no longer fits → arrows appear and scroll it.
+  if (!m.touch) {
+    await page.setViewportSize({ width: 820, height: 800 });
+    await expect(page.locator('#banksNext')).toBeVisible();
+    await expect(page.locator('#banksPrev')).toBeDisabled();
+    expect(await pills.evaluateAll((els) => new Set(els.map((e) => Math.round(e.getBoundingClientRect().top))).size)).toBe(1);
+    await page.click('#banksNext');
+    await expect.poll(() => row.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0);
+    await expect(page.locator('#banksPrev')).toBeEnabled();
+    await page.locator('#banks').scrollIntoViewIfNeeded();
+    await shot(page, info, 'banks-strip-narrow');
+    await page.setViewportSize({ width: 1366, height: 900 });
+  }
+  await page.locator('#banks').scrollIntoViewIfNeeded();
+  await shot(page, info, 'banks-strip');
+  // The calculator keeps its own full bank tabs (rate · check date).
+  await page.evaluate(() => showPage('calc'));
+  await expect(page.locator('#bankTabs .bank-tab').first()).toContainText('Шалгасан:');
 });

@@ -81,14 +81,35 @@
     const row = document.getElementById("banksRow");
     if (!row) return;
     if (!banks.length) { row.innerHTML = "<div class=\"banks-empty\">Банкны мэдээлэл ачаалж чадсангүй.</div>"; return; }
+    // Logo + name only — rates, check dates and notes live in the calculator (#calc).
     row.innerHTML = banks.map(b => {
-      return `<a class="bank-pill" href="${esc(b.sourceUrl)}" target="_blank" rel="noopener noreferrer" title="${esc(b.name + " — " + b.productName)}">
+      return `<a class="bank-pill" href="${esc(b.sourceUrl)}" target="_blank" rel="noopener noreferrer" title="${esc(b.name + " — албан ёсны хуудас")}">
         <div class="bp-logo" style="background:${b.color};${b.dark ? "color:#0A1628;" : ""}">${esc(b.short)}</div>
-        <div class="bp-text"><div class="bp-name">${esc(b.name)}</div>
-        <div class="bp-rate">${esc(bankRateShort(b))}</div>
-        <div class="bp-checked">${esc(bankCheckedText(b))}</div></div>
+        <div class="bp-name">${esc(b.name)}</div>
       </a>`;
     }).join("");
+    row.removeAttribute("aria-busy");
+    if (!row._banksBound) {
+      row._banksBound = true;
+      row.addEventListener("scroll", updateBanksArrows, { passive: true });
+      window.addEventListener("resize", updateBanksArrows);
+    }
+    updateBanksArrows();
+  }
+  // Arrows only when the single row is wider than the screen, and only on pointer (non-touch) devices.
+  function updateBanksArrows() {
+    const row = document.getElementById("banksRow");
+    const prev = document.getElementById("banksPrev"), next = document.getElementById("banksNext");
+    if (!row || !prev || !next) return;
+    const overflow = row.scrollWidth - row.clientWidth > 2;
+    const pointer = !(window.matchMedia && window.matchMedia("(hover: none)").matches);
+    prev.hidden = next.hidden = !(overflow && pointer);
+    prev.disabled = row.scrollLeft <= 2;
+    next.disabled = row.scrollLeft + row.clientWidth >= row.scrollWidth - 2;
+  }
+  function scrollBanks(dir) {
+    const row = document.getElementById("banksRow");
+    if (row) row.scrollBy({ left: dir * Math.max(160, row.clientWidth * 0.7), behavior: "smooth" });
   }
 
   // Derived purely from the verified text fields above at render/select time — never a

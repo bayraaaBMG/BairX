@@ -4087,3 +4087,18 @@
   .monthly-rate-note.is-reference { color: #8A5300; font-weight: 700; }
   .bank-info-grid.bank-info-ref { margin-top: 10px; }
   .bank-info-ref .bank-info-item-label { color: #8A5300; }
+
+  /* ===== Home banks strip: one row, logo + name, swipe (touch) / arrows (pointer) ===== */
+  .banks-strip { position: relative; display: flex; align-items: center; gap: 8px; }
+  .banks-row { flex: 1; min-width: 0; flex-wrap: nowrap; justify-content: flex-start; overflow-x: auto; overflow-y: hidden;
+    scroll-snap-type: x proximity; -webkit-overflow-scrolling: touch; scrollbar-width: none; padding: 4px 2px 6px; }
+  .banks-row::-webkit-scrollbar { display: none; }
+  .banks-row > .bank-pill { flex: 0 0 auto; scroll-snap-align: start; padding: 10px 16px; gap: 8px; white-space: nowrap; }
+  .banks-row > .bank-pill:hover { transform: none; }
+  @media (min-width: 1200px) { .banks-row { justify-content: safe center; } }
+  .banks-arrow { flex: 0 0 auto; width: 36px; height: 36px; border-radius: 50%; border: 1px solid var(--line); background: white;
+    color: var(--ink-2); display: grid; place-items: center; cursor: pointer; box-shadow: var(--shadow-sm); }
+  .banks-arrow[hidden] { display: none; }
+  .banks-arrow:disabled { opacity: .35; cursor: default; }
+  .banks-arrow:not(:disabled):hover { color: var(--primary); border-color: var(--primary); }
+  @media (max-width: 768px) { .banks-section { padding: 28px 16px; } .banks-label { margin-bottom: 16px; } }
