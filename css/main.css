@@ -4083,3 +4083,7 @@
   .hero-rate-entry .manual-rate-input { font-size: 18px; }
   .listings-state.is-loading .home-empty-title { color: var(--ink-3); }
   .listings-state.is-error { border-color: rgba(229,57,53,.35); }
+  /* Third-party reference estimate (e.g. Zary.mn) — visibly not an official tariff */
+  .monthly-rate-note.is-reference { color: #8A5300; font-weight: 700; }
+  .bank-info-grid.bank-info-ref { margin-top: 10px; }
+  .bank-info-ref .bank-info-item-label { color: #8A5300; }

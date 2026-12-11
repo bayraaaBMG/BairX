@@ -148,7 +148,18 @@
       "rateVariable": true,
       "sourceStatus": "unreachable",
       "sourceCheckedAt": "2026-12-08",
-      "sourceNote": "Албан бүтээгдэхүүний хуудас \"Хуудас олдсонгүй\" гэж харуулсан, бусад хуудас captcha шаардсан тул нөхцөлийг баталгаажуулж чадсангүй."
+      "sourceNote": "Албан бүтээгдэхүүний хуудас \"Хуудас олдсонгүй\" гэж харуулсан, бусад хуудас captcha шаардсан тул нөхцөлийг баталгаажуулж чадсангүй.",
+      "referenceTerms": {
+        "source": "Zary.mn",
+        "sourceNote": "Хэрэглэгчийн өгсөн Zary.mn-ийн зарын тооцоолуурын зураг (2026-12-11). Банкны албан тариф биш.",
+        "receivedAt": "2026-12-11",
+        "monthlyRatePctMin": 1.7,
+        "monthlyRatePctMax": 1.8,
+        "downMinPct": 20,
+        "maxTermMonths": 300,
+        "linkedToOfficialProduct": false,
+        "linkNote": "Эдгээр нөхцөл ХААН-ы «5 жил тутам хувьсах хүүтэй» бүтээгдэхүүнийх эсэх баталгаажаагүй."
+      }
     },
     {
       "name": "Капитрон Банк",
