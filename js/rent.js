@@ -73,7 +73,9 @@
     const grid = document.getElementById('rentGrid');
     if (!grid) return;
     const items = getFilteredRentListings();
-    setResultCountLabel('rentFilterCountLabel', items.length, 'зар', 'Тохирох түрээсийн зар олдсонгүй');
+    const noRentals = !listings.some(l => !l._inactive && l.cat === 'rent');
+    const rentEmptyText = listingsLoadState === 'loading' ? 'Зар ачаалж байна…' : listingsLoadState === 'error' ? 'Зар ачаалахад алдаа гарлаа' : (noRentals ? 'Одоогоор зар байхгүй' : 'Тохирох түрээсийн зар олдсонгүй');
+    setResultCountLabel('rentFilterCountLabel', items.length, 'зар', rentEmptyText);
     const mfCount = document.getElementById('rentMobileFilterCount');
     if (mfCount) {
       const n = rentActiveFilterCount();

@@ -977,6 +977,8 @@ test('41. No demo content on the public site; empty / loading / error states are
     await expect(page.locator(grid + ' .listing-card')).toHaveCount(0);
   }
   await expect(page.locator('#cnt-all')).toHaveText('0');
+  await expect(page.locator('#filterCountLabel')).toHaveText('Одоогоор зар байхгүй');
+  await expect(page.locator('#rentFilterCountLabel')).toHaveText('Одоогоор зар байхгүй');
   // Still loading is not "0 listings"; a failed load says so and offers a retry.
   await page.evaluate(() => { listingsLoadState = 'loading'; renderHomeListings(); renderListings(getFilteredListings()); });
   await expect(page.locator('#homeListingsGrid')).toContainText('Зар ачаалж байна');

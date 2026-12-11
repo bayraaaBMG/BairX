@@ -262,7 +262,10 @@
   function updateFilterCount(shownCount) {
     const count = typeof shownCount === 'number' ? shownCount : getFilteredListings().length;
     const total = listings.filter(l => !l._inactive).length;
-    setResultCountLabel('filterCountLabel', count, 'зар');
+    // Empty catalogue (or still loading / failed) is not "no match for your filters".
+    const catalogueEmpty = !listings.some(l => !l._inactive);
+    const emptyText = listingsLoadState === 'loading' ? 'Зар ачаалж байна…' : listingsLoadState === 'error' ? 'Зар ачаалахад алдаа гарлаа' : (catalogueEmpty ? 'Одоогоор зар байхгүй' : undefined);
+    setResultCountLabel('filterCountLabel', count, 'зар', emptyText);
     const totalEl = document.getElementById('filterTotalCount');
     if (totalEl) totalEl.textContent = total;
 
