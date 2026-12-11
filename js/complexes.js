@@ -79,7 +79,7 @@
   const METHOD = {
     avg: `<strong>Аргачлал:</strong> 1 м²-ийн дундаж = тухайн хотхоны идэвхтэй орон сууцны зарын (үнэ ÷ талбай)-н энгийн дундаж. Нэг байрыг олон агент тавьсан бол (хотхон + талбай + давхар + өрөө ижил) нэг гэж тооцно. ${P_.MIN_LISTINGS}-аас цөөн давтагдаагүй зартай хотхонд дундаж харуулахгүй. Өдөр бүр автоматаар шинэчлэгдэнэ.`,
     hot: `<strong>Журам:</strong> зарын 1 м²-ийн үнэ нь тухайн хотхоны 1 м²-ийн дунджаас <strong>15% ба түүнээс дээш</strong> доогуур бол (үнэ/м² ≤ дундаж × 0.85) энд орно. Дундаж нь ${P_.MIN_LISTINGS}+ зартай хотхонд л тооцогдоно. Хямд үнэ нь байрны нөхцөл, бичиг баримтын асуудалтай холбоотой байж болзошгүй тул заавал биечлэн үзэж, шалгана уу.`,
-    valuation: `<strong>Аргачлал:</strong> үнэлгээ = хотхоны 1 м²-ийн дундаж × таны талбай, ±10% хүрээтэй. <strong>Ойролцоо тооцоо, мэргэжлийн үнэлгээ биш.</strong> Засвар, давхар, цонхны чиглэл, бичиг баримтын байдал үнэд нөлөөлнө.`,
+    valuation: `<strong>Аргачлал:</strong> BairX-ийн идэвхтэй орон сууцны зар (давхардсан, түрээсийг хассан) болон бүртгэгдсэн бодит хэлцлийг тусад нь ашиглана. Эхлээд ижил хотхон, хүрэлцэхгүй бол ижил хороо, дараа нь дүүргийн жишиг. Ойролцоо талбай (±25%, дараа нь ±50%), өрөөтэй (±1) байрыг сонгож, 1 м²-ийн үнийн 25–75%-ийн хооронд хүрээ гаргана. Аль ч түвшинд ${P_.MIN_LISTINGS}-аас цөөн харьцуулалт байвал хүрээ гаргахгүй. <strong>Ойролцоо тооцоо, мэргэжлийн үнэлгээ биш.</strong>`,
     growth: `<strong>Аргачлал:</strong> зөвхөн бүртгэгдсэн бодит хэлцлийн (зарагдсан үнэ ÷ талбай) дунджаар тооцно, зарын үнэ орохгүй. 2023 → одоо = (сүүлийн 12 сарын дундаж − 2023 оны дундаж) ÷ 2023 оны дундаж. 1 жилийн өсөлт = сүүлийн 12 сар vs түүний өмнөх 12 сар. Аль нэг хугацаанд ${P_.MIN_SALES}-аас цөөн хэлцэл байвал "өгөгдөл хүрэлцээгүй".`,
     budget: `<strong>Аргачлал:</strong> авах боломжтой талбай = таны төсөв ÷ хотхоны 1 м²-ийн дундаж. Зөвхөн ${P_.MIN_SALES}+ бүртгэгдсэн хэлцэлтэй хотхоныг харуулна.`
   };
@@ -245,37 +245,32 @@
   // =================== /valuation ===================
   registerRoute(/^\/valuation$/, async () => {
     await loadPriceData();
-    const pre = new URLSearchParams(location.search).get('c') || '';
-    const opts = complexListOf().filter(c => usableAvg(c.stats) != null).sort((a, b) => a.name.localeCompare(b.name));
+    // ?c=<complexId> (home quick tool, complex pages) pre-fills the complex and its location.
+    const pre = priceData.complexes.get(new URLSearchParams(location.search).get('c') || '') || null;
+    const names = complexListOf().map(c => c.name).sort((a, b) => a.localeCompare(b));
     return {
-      title: 'Байраа үнэлүүлэх — ойролцоо үнэлгээ | BairX',
-      description: 'Хотхон, талбай, өрөөгөө оруулж байрныхаа ойролцоо зах зээлийн үнийг хотхоны 1 м²-ийн дунджаар тооцоол.',
+      title: 'Байраа үнэлүүлэх — ойролцоо үнэ | BairX',
+      description: 'Дүүрэг, хороо, хотхон/хаяг, талбайгаа оруулаад ойролцоо зах зээлийн үнийг BairX-ийн бодит зар, хэлцлээр харна. Нэр, утас шаардахгүй.',
       html: `<div class="route-page route-narrow">
-        <div class="route-eyebrow">Үнэгүй</div>
+        <div class="route-eyebrow">Үнэгүй · бүртгэлгүй</div>
         <h1 class="route-title">Байраа үнэлүүлэх</h1>
-        <p class="route-lead">Хотхоны 1 м²-ийн бодит дундаж үнээр таны байрны ойролцоо үнийг тооцоолно.</p>
+        <p class="route-lead">Байршил, талбайгаа оруулбал ижил хотхон → хороо → дүүргийн бодит зар, хэлцэлтэй харьцуулж ойролцоо үнийг харуулна. Нэр, утас шаардахгүй.</p>
         <form class="lead-form" id="valForm" onsubmit="submitValuation(event)">
-          <label class="lf-field"><span>Хотхон *</span>
-            <select class="form-input" id="valComplex" required>
-              <option value="">Сонгох…</option>
-              ${opts.map(c => `<option value="${esc(c.id)}" ${c.id === pre ? 'selected' : ''}>${esc(c.name)} — ${esc(districtLabel(c.district))}</option>`).join('')}
-            </select></label>
-          ${opts.length ? '' : '<div class="muted-note">Хангалттай өгөгдөлтэй хотхон одоогоор алга. Өгөгдөл нэмэгдэхээр энд гарна.</div>'}
+          <div class="lf-grid">
+            <label class="lf-field"><span>Дүүрэг *</span><select class="form-input" id="valDistrict" required>${districtOptions(pre ? pre.district : '').replace('<option value="">Бүх дүүрэг</option>', '<option value="">Сонгох…</option>')}</select></label>
+            <label class="lf-field"><span>Хороо</span><input class="form-input" id="valKhoroo" type="number" min="1" max="45" value="${pre && pre.khoroo ? esc(pre.khoroo) : ''}" placeholder="жнь 15" /></label>
+          </div>
+          <label class="lf-field"><span>Хотхон эсвэл хаяг</span><input class="form-input" id="valComplexName" list="valComplexList" maxlength="120" value="${pre ? esc(pre.name) : ''}" placeholder="Жагсаалтаас сонгох эсвэл нэрийг бичих" autocomplete="off" />
+            <datalist id="valComplexList">${names.map(n => `<option value="${esc(n)}"></option>`).join('')}</datalist></label>
           <div class="lf-grid">
             <label class="lf-field"><span>Талбай (м²) *</span><input class="form-input" id="valArea" type="number" min="10" max="1000" step="0.1" required /></label>
-            <label class="lf-field"><span>Өрөө *</span><select class="form-input" id="valRooms" required><option value="1">1</option><option value="2" selected>2</option><option value="3">3</option><option value="4">4+</option></select></label>
+            <label class="lf-field"><span>Өрөө</span><select class="form-input" id="valRooms"><option value="">Хамаагүй</option><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4+</option></select></label>
           </div>
-          <label class="lf-field"><span>Давхар</span><input class="form-input" id="valFloor" type="number" min="-2" max="60" /></label>
-          <div class="lf-sep">Үнэлгээг харахын тулд холбоо барих мэдээллээ үлдээнэ үү</div>
-          <div class="lf-grid">
-            <label class="lf-field"><span>Нэр *</span><input class="form-input" id="valName" maxlength="80" required autocomplete="name" /></label>
-            <label class="lf-field"><span>Утас *</span><input class="form-input" id="valPhone" inputmode="numeric" maxlength="12" required placeholder="99112233" autocomplete="tel" /></label>
-          </div>
-          ${consentCheckboxHtml('valConsent')}
-          <button class="btn btn-blue btn-lg" type="submit" id="valSubmit">Үнэлгээ харах</button>
+          <button class="btn btn-blue btn-lg" type="submit" id="valSubmit">Ойролцоо үнэ харах</button>
         </form>
-        <div id="valResult"></div>
+        <div id="valResult" aria-live="polite"></div>
         ${methodNote('valuation')}
+        <p class="muted-note"><a href="/market" onclick="return go(event, '/market')">Зах зээлийн судалгаа харах →</a></p>
       </div>`
     };
   });
@@ -291,42 +286,131 @@
     trackEvent('lead_submit', { channel: fields.type, complexId: fields.complexId || '', page: currentPageName() });
   }
 
+  // ---- /valuation: estimate from comparables, no contact details ----
+  let _valInput = null;
   async function submitValuation(e) {
     e.preventDefault();
-    const complexId = document.getElementById('valComplex').value;
+    const district = document.getElementById('valDistrict').value;
+    const khorooRaw = document.getElementById('valKhoroo').value.trim();
+    const place = document.getElementById('valComplexName').value.trim().slice(0, 120);
     const area = parseFloat(document.getElementById('valArea').value);
-    const rooms = parseInt(document.getElementById('valRooms').value, 10);
-    const floorRaw = document.getElementById('valFloor').value;
-    const name = document.getElementById('valName').value.trim();
-    const phone = normalizeMnPhone(document.getElementById('valPhone').value);
-    if (!complexId) { showToast('Хотхоноо сонгоно уу'); return; }
+    const rooms = document.getElementById('valRooms').value;
+    if (!district) { showToast('Дүүргээ сонгоно уу'); return; }
     if (!(area > 0)) { showToast('Талбайгаа оруулна уу'); return; }
-    if (!name) { showToast('Нэрээ оруулна уу'); return; }
-    if (!phone) { showToast('8 оронтой утасны дугаар оруулна уу'); return; }
-    if (!consentGiven('valConsent')) return;
-    if (!(await requireServerReady(e.target))) return;
-    const st = statsFor(complexId);
-    const v = P_.valuation(usableAvg(st), area);
+    const out = document.getElementById('valResult');
     const btn = document.getElementById('valSubmit');
     btn.disabled = true; btn.textContent = 'Тооцоолж байна…';
+    out.innerHTML = '<div class="route-loading"><div class="sk-line w60"></div><div class="sk-line w90"></div></div>';
+    await loadPriceData();
+    // A typed name that matches the catalogue becomes that complex; otherwise it is kept as an
+    // address/complex name and the estimate falls back to khoroo / district.
+    const known = place ? [...priceData.complexes.values()].find(c => (c.name || '').trim().toLowerCase() === place.toLowerCase()) : null;
+    const complexId = known ? known.id : (place ? P_.slugify(place) : '');
+    const khoroo = khorooRaw === '' ? null : parseInt(khorooRaw, 10);
+    _valInput = { district, khoroo, place, area, rooms: rooms ? parseInt(rooms, 10) : null, complexId, knownComplex: !!known, complexName: known ? known.name : place };
+    let listingsRaw;
     try {
-      await submitLead({ type: 'valuation', name: name.slice(0, 80), phone, complexId, areaM2: area, rooms, floor: floorRaw === '' ? undefined : parseInt(floorRaw, 10), estimate: v ? v.estimate : undefined });
+      const snap = await db.collection('listings').where('status', '==', 'active').where('category', '==', 'apartment').where('district', '==', district).limit(1000).get();
+      listingsRaw = snap.docs.map(d => P_.normalizeListing(d.id, d.data()));
     } catch (err) {
-      console.error('valuation lead failed:', err.code, err.message);
-      showToast('Илгээхэд алдаа гарлаа. Дахин оролдоно уу.');
-      btn.disabled = false; btn.textContent = 'Үнэлгээ харах';
+      console.error('valuation listings load failed:', err.code, err.message);
+      out.innerHTML = `<div class="home-empty-state listings-state is-error" role="alert"><div class="home-empty-title">Өгөгдөл ачаалахад алдаа гарлаа</div><div class="home-empty-sub">Интернэт холболтоо шалгаад дахин оролдоно уу.</div></div>`;
+      btn.disabled = false; btn.textContent = 'Ойролцоо үнэ харах';
       return;
     }
-    document.getElementById('valForm').style.display = 'none';
-    const cname = priceData.complexes.get(complexId)?.name || st?.name || complexId;
-    document.getElementById('valResult').innerHTML = v ? `<div class="val-result">
-        <div class="val-label">${esc(cname)} · ${area} м² · ${rooms} өрөө</div>
-        <div class="val-main">${fmtMoney(v.estimate)}</div>
-        <div class="val-range">Хүрээ: ${fmtMoney(v.low)} – ${fmtMoney(v.high)} (±10%)</div>
-        <div class="val-calc">${fmtPpm(st.avgPpm2)} × ${area} м² · ${updatedLine(st.updatedDate)}</div>
-        <div class="val-disclaimer">Ойролцоо тооцоо, мэргэжлийн үнэлгээ биш.</div>
-        <p class="muted-note">Манай мэргэжилтэн ${esc(phone)} дугаарт холбогдож, нарийвчилсан үнэлгээ санал болгоно.</p>
-      </div>` : `<div class="lead-success">Хүсэлт хүлээн авлаа. Энэ хотхонд өгөгдөл хүрэлцээгүй тул манай мэргэжилтэн ${esc(phone)} дугаарт холбогдож үнэлгээ хийнэ.</div>`;
+    // Deals: the anonymized recent sales published in complexStats (month, price, area, rooms).
+    const deals = [];
+    let dealsUpdated = '';
+    for (const [id, st] of priceData.stats) {
+      for (const s of st.recentSales || []) deals.push({ price: s.price, areaM2: s.areaM2, rooms: s.rooms, month: s.month, complexId: id, district: st.district || '', khoroo: st.khoroo != null ? st.khoroo : null });
+      if (st.updatedDate && st.updatedDate > dealsUpdated) dealsUpdated = st.updatedDate;
+    }
+    const res = P_.estimateValuation({ listings: listingsRaw, deals, area, rooms: _valInput.rooms, complexId, district, khoroo });
+    out.innerHTML = valuationResultHtml(res, _valInput, { fetched: P_.ubDate(Date.now()), dealsUpdated });
+    btn.disabled = false; btn.textContent = 'Ойролцоо үнэ харах';
+    trackEvent('search', { channel: 'valuation', page: 'valuation', complexId: known ? known.id : '' });
+  }
+
+  function valuationLevelText(level, inp) {
+    if (level === 'complex') return `Хотхон: ${inp.complexName}`;
+    if (level === 'khoroo') return `Хороо: ${districtLabel(inp.district)}, ${inp.khoroo}-р хороо`;
+    return `Дүүргийн жишиг: ${districtLabel(inp.district)}`;
+  }
+  function valuationBlockHtml(title, r, inp, kind, dateText, source) {
+    const band = r.band == null ? 'талбай нь ялгаатай байсан тул бүгдийг 1 м²-ийн үнээр харьцуулав' : `талбай ±${Math.round(r.band * 100)}%`;
+    const fallback = r.level !== 'complex' && inp.complexName
+      ? `<div class="val-fallback">${r.level === 'district' ? 'Хотхон, хорооны түвшинд' : 'Хотхоны түвшинд'} хүрэлцэхүйц ${kind === 'deal' ? 'хэлцэл' : 'зар'} олдоогүй тул ${r.level === 'district' ? '<strong>дүүргийн жишгийг</strong>' : 'хорооны өгөгдлийг'} ашиглав.</div>` : '';
+    return `<div class="val-result val-${kind}">
+      <div class="val-label">${title}</div>
+      <div class="val-main">${r.low === r.high ? fmtMoney(r.mid) : `${fmtMoney(r.low)} – ${fmtMoney(r.high)}`}</div>
+      <div class="val-range">1 м²: ${r.ppmLow === r.ppmHigh ? fmtPpm(r.ppmMid) : `${fmtPpm(r.ppmLow)} – ${fmtPpm(r.ppmHigh)}`} · дундаж ${fmtMoney(r.mid)}</div>
+      <dl class="val-facts">
+        <div><dt>Ашигласан түвшин</dt><dd>${esc(valuationLevelText(r.level, inp))}</dd></div>
+        <div><dt>Харьцуулсан</dt><dd>${r.n} ${kind === 'deal' ? 'хэлцэл' : 'зар'} (${r.areaMin}–${r.areaMax} м²; ${band})</dd></div>
+        <div><dt>Өгөгдлийн огноо</dt><dd>${esc(dateText)}</dd></div>
+        <div><dt>Эх сурвалж</dt><dd>${source}</dd></div>
+      </dl>
+      ${fallback}
+    </div>`;
+  }
+  function valuationResultHtml(res, inp, meta) {
+    const head = `<div class="val-input">${esc([inp.complexName, districtLabel(inp.district), inp.khoroo ? inp.khoroo + '-р хороо' : '', inp.area + ' м²', inp.rooms ? inp.rooms + ' өрөө' : ''].filter(Boolean).join(' · '))}</div>`;
+    if (!res.listing && !res.deal) {
+      // No usable data at any level: no estimate at all — offer a human valuation instead.
+      return `${head}<div class="val-nodata">
+        <div class="home-empty-title">Энэ байршилд үнэ тооцох хангалттай өгөгдөл алга</div>
+        <p class="muted-note">Хотхон, хороо, дүүргийн аль ч түвшинд ${res.minSample}-аас цөөн харьцуулах зар/хэлцэл байна. Тооцоогүй тоо харуулахгүй.</p>
+        <form class="lead-form" id="valAgentForm" onsubmit="submitValuationAgent(event)">
+          <div class="lf-sep">Агентаар үнэлүүлэх</div>
+          <p class="muted-note">Таны оруулсан хаяг, талбай агентад очно. Холбогдохын тулд нэр, утсаа үлдээнэ үү.</p>
+          <div class="lf-grid">
+            <label class="lf-field"><span>Нэр *</span><input class="form-input" id="valAgentName" maxlength="80" required autocomplete="name" /></label>
+            <label class="lf-field"><span>Утас *</span><input class="form-input" id="valAgentPhone" inputmode="numeric" maxlength="12" required placeholder="99112233" autocomplete="tel" /></label>
+          </div>
+          ${consentCheckboxHtml('valAgentConsent')}
+          <button class="btn btn-blue" type="submit" id="valAgentSubmit">Агентаар үнэлүүлэх</button>
+        </form>
+        <p class="muted-note"><a href="/market" onclick="return go(event, '/market')">Зах зээлийн судалгаа харах →</a></p>
+      </div>`;
+    }
+    const listingSource = 'BairX-д нийтлэгдсэн идэвхтэй орон сууцны зар (давхардсан зар, түрээсийг хассан)';
+    const dealSource = 'BairX-д бүртгэгдсэн бодит хэлцэл (нэргүй, сар/үнэ/талбай)';
+    return `${head}
+      ${res.listing ? valuationBlockHtml('Зарласан үнээр', res.listing, inp, 'listing', 'Зар: ' + meta.fetched + '-нд татсан', listingSource)
+        : `<div class="val-result val-missing"><div class="val-label">Зарласан үнээр</div><p class="muted-note">Харьцуулах зар ${res.minSample}-аас цөөн тул зарын үнээр тооцохгүй.</p></div>`}
+      ${res.deal ? valuationBlockHtml('Хэлцлийн үнээр', res.deal, inp, 'deal', 'Хэлцэл: ' + (res.deal.latestMonth || '—') + ' хүртэл · шинэчилсэн ' + (meta.dealsUpdated || '—'), dealSource)
+        : `<div class="val-result val-missing"><div class="val-label">Хэлцлийн үнээр</div><p class="muted-note">Энэ байршилд бүртгэгдсэн хэлцэл ${res.minSample}-аас цөөн тул хэлцлийн үнээр тооцохгүй.</p></div>`}
+      <div class="val-disclaimer">Ойролцоо тооцоо, мэргэжлийн үнэлгээ биш. Засвар, давхар, цонхны чиглэл, бичиг баримт үнэд нөлөөлнө.</div>
+      <p class="muted-note"><a href="/market" onclick="return go(event, '/market')">Зах зээлийн судалгаа харах →</a></p>`;
+  }
+
+  // Only when there is no data at all: a human valuation request (contact details asked here only).
+  async function submitValuationAgent(e) {
+    e.preventDefault();
+    const inp = _valInput;
+    if (!inp) return;
+    const name = document.getElementById('valAgentName').value.trim();
+    const phone = normalizeMnPhone(document.getElementById('valAgentPhone').value);
+    if (!name) { showToast('Нэрээ оруулна уу'); return; }
+    if (!phone) { showToast('8 оронтой утасны дугаар оруулна уу'); return; }
+    if (!consentGiven('valAgentConsent')) return;
+    if (!(await requireServerReady(e.target))) return;
+    const btn = document.getElementById('valAgentSubmit');
+    btn.disabled = true;
+    const note = [
+      'Агентаар үнэлүүлэх хүсэлт (өгөгдөл хүрэлцээгүй)',
+      inp.place ? 'Хотхон/хаяг: ' + inp.place : '',
+      'Дүүрэг: ' + districtLabel(inp.district),
+      inp.khoroo ? 'Хороо: ' + inp.khoroo : ''
+    ].filter(Boolean).join('; ').slice(0, 1000);
+    try {
+      await submitLead({ type: 'valuation', name: name.slice(0, 80), phone, district: inp.district, complexId: inp.knownComplex ? inp.complexId : undefined, areaM2: inp.area, rooms: inp.rooms || undefined, note });
+      document.getElementById('valAgentForm').innerHTML = `<div class="lead-success"><strong>Хүсэлт хүлээн авлаа.</strong> Агент ${esc(phone)} дугаарт холбогдож үнэлгээ хийнэ.</div>`;
+    } catch (err) {
+      console.error('valuation agent request failed:', err.code, err.message);
+      showToast('Илгээхэд алдаа гарлаа. Дахин оролдоно уу.');
+      btn.disabled = false;
+    }
   }
 
   // =================== /growth (3.1) ===================

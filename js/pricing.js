@@ -364,8 +364,71 @@
   // Calendar date in Ulaanbaatar (UTC+8), "YYYY-MM-DD" — what the UI prints as "Шинэчилсэн".
   function ubDate(ms) { return new Date((ms == null ? Date.now() : ms) + 8 * 3600 * 1000).toISOString().slice(0, 10); }
 
+  // ---- Valuation from comparables (no contact details needed) ----
+  // Works only on data BairX may use: its own active listings (asking prices) and the
+  // anonymized deals in complexStats.recentSales. Location levels are tried in order —
+  // same complex → same khoroo → same district — separately for listings and for deals.
+  // A level is used only with ≥ minSample comparables; otherwise NO range is produced
+  // (never a made-up ±10%). Comparables are narrowed by area (±25% → ±50% → any) and,
+  // when enough remain, by rooms (±1). Duplicate listings are merged, rentals excluded.
+  function quantile(sorted, q) {
+    if (!sorted.length) return null;
+    const pos = (sorted.length - 1) * q, lo = Math.floor(pos), hi = Math.ceil(pos);
+    return sorted[lo] + (sorted[hi] - sorted[lo]) * (pos - lo);
+  }
+  function pickComparables(items, area, rooms, min) {
+    for (const band of [0.25, 0.5, null]) {
+      let c = items.filter(x => band == null || Math.abs(x.area - area) / area <= band);
+      if (rooms && c.length >= min) {
+        const r = c.filter(x => x.rooms == null || Math.abs(x.rooms - rooms) <= 1);
+        if (r.length >= min) c = r;
+      }
+      if (c.length >= min) return { items: c, band };
+    }
+    return null;
+  }
+  function summarizeComparables(items, area) {
+    const ppms = items.map(x => x.ppm).sort((a, b) => a - b);
+    const areas = items.map(x => x.area);
+    const p25 = quantile(ppms, 0.25), med = quantile(ppms, 0.5), p75 = quantile(ppms, 0.75);
+    return {
+      n: items.length, ppmLow: round(p25, 4), ppmMid: round(med, 4), ppmHigh: round(p75, 4),
+      low: round(p25 * area, 1), mid: round(med * area, 1), high: round(p75 * area, 1),
+      areaMin: Math.min(...areas), areaMax: Math.max(...areas)
+    };
+  }
+  function estimateValuation(opts) {
+    const o = opts || {};
+    const area = num(o.area);
+    const min = o.minSample || MIN_LISTINGS;
+    if (!(area > 0)) return { error: 'area' };
+    const rooms = o.rooms ? parseRooms(o.rooms) : null;
+    const levels = [];
+    if (o.complexId) levels.push({ level: 'complex', match: x => x.complexId === o.complexId });
+    if (o.district && o.khoroo != null && o.khoroo !== '') levels.push({ level: 'khoroo', match: x => x.district === o.district && Number(x.khoroo) === Number(o.khoroo) });
+    if (o.district) levels.push({ level: 'district', match: x => x.district === o.district });
+    // Listings: sale apartments only, duplicates merged (same complex+area+floor+rooms).
+    const listingItems = dedupeListings((o.listings || []).filter(isStatsEligible)).map(l => ({
+      ppm: l.pricePerM2, area: num(l.areaM2 != null ? l.areaM2 : l.area), rooms: parseRooms(l.rooms),
+      complexId: l.complexId || '', district: l.district || '', khoroo: l.khoroo != null ? l.khoroo : null
+    })).filter(x => x.ppm != null && x.area > 0);
+    const dealItems = (o.deals || []).map(s => ({
+      ppm: pricePerM2(s.price, s.areaM2), area: num(s.areaM2), rooms: parseRooms(s.rooms),
+      complexId: s.complexId || '', district: s.district || '', khoroo: s.khoroo != null ? s.khoroo : null, month: s.month || ''
+    })).filter(x => x.ppm != null && x.area > 0);
+    const run = (items) => {
+      for (const L of levels) {
+        const pick = pickComparables(items.filter(L.match), area, rooms, min);
+        if (pick) return Object.assign({ level: L.level, band: pick.band }, summarizeComparables(pick.items, area),
+          pick.items[0] && pick.items[0].month != null ? { latestMonth: pick.items.map(x => x.month).sort().pop() } : {});
+      }
+      return null;
+    };
+    return { listing: run(listingItems), deal: run(dealItems), levelsTried: levels.map(L => L.level), minSample: min };
+  }
+
   return {
-    normalizeListing, buildAllStats, ubDate,
+    normalizeListing, buildAllStats, ubDate, estimateValuation,
     HOT_THRESHOLD, VALUATION_SPREAD, MIN_SALES, MIN_LISTINGS, BUDGET_SLUGS,
     num, round, mean, median, pricePerM2, parseFloorNum, parseRooms, slugify,
     dedupeKey, dedupeListings, listingPpm2, isStatsEligible, avgPpm2,

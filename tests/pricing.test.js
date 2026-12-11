@@ -167,3 +167,42 @@ test('buildAllStats: same output shape as the Cloud Function; hot list and summa
   assert.equal(out.hotlist.items[0].listingId, 'l3');
   assert.deepEqual(out.summary, { complexCount: 1, activeListingCount: 4, salesCount: 1, hotCount: 1, updatedDate: '2026-11-27' });
 });
+
+// ---------- /valuation: comparables, level fallback, no fabricated range ----------
+const vl = (id, c, price, area, rooms, floor, district, khoroo, cat) => P.normalizeListing(id, { category: cat || 'apartment', status: 'active', complexId: c, price, area, areaM2: area, rooms, floor, district, khoroo });
+const VL = [
+  vl('1', 'zaisan-tolt', 500, 100, 3, '9', 'khan-uul', 15), vl('2', 'zaisan-tolt', 364, 70, 2, '4', 'khan-uul', 15),
+  vl('3', 'zaisan-tolt', 324, 60, 2, '6', 'khan-uul', 15), vl('4', 'zaisan-tolt', 288, 72, 2, '11', 'khan-uul', 15),
+  vl('5', 'olimp-tauer', 606, 101, 3, '14', 'sukhbaatar', 1), vl('6', 'olimp-tauer', 420, 70, 2, '7', 'sukhbaatar', 1),
+  vl('7', 'olimp-tauer', 330, 55, 1, '3', 'sukhbaatar', 1)
+];
+test('estimateValuation: same complex first; quartile range × area; area band reported', () => {
+  const r = P.estimateValuation({ listings: VL, area: 151, rooms: 2, complexId: 'zaisan-tolt', district: 'khan-uul', khoroo: 15 });
+  assert.equal(r.listing.level, 'complex');
+  assert.equal(r.listing.n, 4);
+  assert.equal(r.listing.ppmLow, 4.75); assert.equal(r.listing.ppmMid, 5.1); assert.equal(r.listing.ppmHigh, 5.25);
+  assert.equal(r.listing.low, 717.3); assert.equal(r.listing.high, 792.8);
+  assert.equal(r.listing.band, null); // 151 m² has no ±25/50% neighbours → all compared per m²
+});
+test('estimateValuation: unknown complex → khoroo → district benchmark; nothing → no range', () => {
+  const d = P.estimateValuation({ listings: VL, area: 151, rooms: 2, complexId: 'shine-khotkhon', district: 'sukhbaatar', khoroo: 5 });
+  assert.equal(d.listing.level, 'district');
+  assert.equal(d.listing.n, 3);
+  const k = P.estimateValuation({ listings: VL, area: 70, rooms: 2, complexId: 'x', district: 'khan-uul', khoroo: 15 });
+  assert.equal(k.listing.level, 'khoroo');
+  const none = P.estimateValuation({ listings: VL, area: 151, rooms: 2, district: 'nalaikh' });
+  assert.equal(none.listing, null); assert.equal(none.deal, null);
+});
+test('estimateValuation: rentals excluded, duplicates merged, fewer than 3 → no range', () => {
+  const dup = [vl('a', 'c1', 300, 60, 2, '5', 'bayangol', 3), vl('b', 'c1', 310, 60, 2, '5', 'bayangol', 3), vl('c', 'c1', 320, 60, 2, '5', 'bayangol', 3), vl('d', 'c1', 2, 60, 2, '6', 'bayangol', 3, 'rent')];
+  const r = P.estimateValuation({ listings: dup, area: 60, complexId: 'c1', district: 'bayangol', khoroo: 3 });
+  assert.equal(r.listing, null); // three postings of ONE flat + a rental = 1 comparable
+});
+test('estimateValuation: deals computed separately from listings', () => {
+  const deals = [{ price: 450, areaM2: 100, rooms: 3, month: '2026-01', complexId: 'zaisan-tolt', district: 'khan-uul', khoroo: 15 },
+    { price: 343, areaM2: 70, rooms: 2, month: '2026-08', complexId: 'zaisan-tolt', district: 'khan-uul', khoroo: 15 },
+    { price: 245, areaM2: 50, rooms: 1, month: '2026-05', complexId: 'zaisan-tolt', district: 'khan-uul', khoroo: 15 }];
+  const r = P.estimateValuation({ listings: [], deals, area: 70, complexId: 'zaisan-tolt', district: 'khan-uul', khoroo: 15 });
+  assert.equal(r.listing, null);
+  assert.equal(r.deal.level, 'complex'); assert.equal(r.deal.n, 3); assert.equal(r.deal.latestMonth, '2026-08');
+});

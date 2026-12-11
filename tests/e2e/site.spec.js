@@ -218,28 +218,63 @@ test('5. Hot list: ≥15% below average, reason shown, room filter', async ({ pa
   await expect(page.locator('#hotGrid .home-empty-title')).toBeVisible();
 });
 
-test('6. Valuation: consent required, result = avg × area ±10%, lead saved', async ({ page }, info) => {
-  const before = (await emulatorDocs('leads')).length;
-  await route(page, '/valuation?c=zaisan-tolt');
-  await expect(page.locator('#valComplex')).toHaveValue('zaisan-tolt');
-  await page.fill('#valArea', '72');
-  await page.selectOption('#valRooms', '2');
-  await page.fill('#valName', 'Тест');
-  await page.fill('#valPhone', '9911 2233');
-  await page.click('#valSubmit');
-  // The consent box is `required`: the browser itself blocks submission (native validation).
-  expect(await page.locator('#valConsent').evaluate((el) => el.matches(':invalid'))).toBe(true);
-  await expect(page.locator('.val-result')).toHaveCount(0);
-  await page.check('#valConsent');
-  await page.click('#valSubmit');
-  await expect(page.locator('.val-main')).toHaveText('353 сая ₮');
-  await expect(page.locator('.val-range')).toContainText('318 сая ₮ – 388 сая ₮');
-  await expect(page.locator('.val-disclaimer')).toContainText('мэргэжлийн үнэлгээ биш');
-  await shot(page, info, 'valuation');
-  const leads = await emulatorDocs('leads');
-  expect(leads.length).toBe(before + 1);
-  const l = leads.find((x) => x.f.type?.stringValue === 'valuation' && x.f.phone?.stringValue === '99112233');
-  expect(l.f.consent.booleanValue).toBe(true);
+test('6. Valuation without contact details: complex data, district benchmark only, no data → agent request', async ({ page }, info) => {
+  await ensureStats();
+  await route(page, '/valuation');
+  // No name/phone in the main flow.
+  await expect(page.locator('#valForm input[autocomplete="tel"], #valForm input[autocomplete="name"]')).toHaveCount(0);
+  const ask = async (district, khoroo, place) => {
+    await page.selectOption('#valDistrict', district);
+    await page.fill('#valKhoroo', khoroo);
+    await page.fill('#valComplexName', place);
+    await page.fill('#valArea', '151');
+    await page.selectOption('#valRooms', '2');
+    await page.click('#valSubmit');
+    await expect(page.locator('#valResult .route-loading')).toHaveCount(0);
+  };
+
+  // 1) Complex with data — Зайсан Тольт (ТЕСТ): 4 listings 4.0–5.4 сая/м² → quartiles × 151 м².
+  await ask('khan-uul', '15', 'Зайсан Тольт (ТЕСТ)');
+  const L = page.locator('#valResult .val-listing');
+  await expect(L.locator('.val-main')).toHaveText('717 сая ₮ – 793 сая ₮');
+  await expect(L).toContainText('Хотхон: Зайсан Тольт (ТЕСТ)');
+  await expect(L).toContainText('4 зар');
+  await expect(L).toContainText('Эх сурвалж');
+  await expect(L).toContainText('татсан');
+  const D = page.locator('#valResult .val-deal');
+  await expect(D).toContainText('Хэлцлийн үнээр');
+  await expect(D).toContainText('хэлцэл');
+  await expect(page.locator('#valResult')).not.toContainText('±10%');
+  await expect(page.locator('#valAgentForm')).toHaveCount(0);
+  await shot(page, info, 'valuation-complex');
+
+  // 2) Unknown complex, empty khoroo → district benchmark named as such.
+  await ask('sukhbaatar', '5', 'Шинэ хотхон ТЕСТ');
+  await expect(L).toContainText('Дүүргийн жишиг: Сүхбаатар');
+  await expect(L.locator('.val-fallback')).toContainText('дүүргийн жишгийг');
+  await expect(L).toContainText('3 зар');
+  await expect(page.locator('#valResult .val-missing')).toContainText('хэлцэл'); // too few deals → said so, no range
+  await expect(page.locator('#valAgentForm')).toHaveCount(0);
+  await shot(page, info, 'valuation-district');
+
+  // 3) No data anywhere → no estimate, only then the agent request (contact details asked here).
+  await ask('nalaikh', '2', 'Налайх, 2-р хороо, 14-р байр');
+  await expect(page.locator('#valResult .val-main')).toHaveCount(0);
+  await expect(page.locator('#valResult')).toContainText('хангалттай өгөгдөл алга');
+  await expect(page.locator('#valAgentForm')).toBeVisible();
+  const name = 'Үнэлгээ ' + test.info().project.name;
+  await page.fill('#valAgentName', name);
+  await page.fill('#valAgentPhone', '9911 2233');
+  await page.check('#valAgentConsent');
+  await page.click('#valAgentSubmit');
+  await expect(page.locator('#valAgentForm .lead-success')).toBeVisible();
+  const lead = (await emulatorDocs('leads')).find((x) => x.f.name?.stringValue === name);
+  expect(lead.f.type.stringValue).toBe('valuation');
+  expect(lead.f.district.stringValue).toBe('nalaikh');
+  expect(lead.f.note.stringValue).toContain('Налайх, 2-р хороо, 14-р байр');
+  expect(Number(lead.f.areaM2.integerValue)).toBe(151);
+  expect(lead.f.complexId).toBeUndefined(); // no catalogue id — the address still reaches the admin
+  await shot(page, info, 'valuation-nodata');
 });
 
 test('7. Growth table and budget-to-m² use only deal data', async ({ page }) => {
